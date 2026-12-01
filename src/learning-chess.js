@@ -119,7 +119,15 @@ class ChessMatches {
   if(!columns.has('difficulty'))this.db.exec("ALTER TABLE learning_chess_matches ADD COLUMN difficulty TEXT NOT NULL DEFAULT 'beginner'");
   for(const [name,type] of [['time_control',"TEXT NOT NULL DEFAULT 'none'"],['white_ms','INTEGER'],['black_ms','INTEGER'],['turn_started_at','INTEGER'],['draw_offer','TEXT']])if(!columns.has(name))this.db.exec('ALTER TABLE learning_chess_matches ADD COLUMN '+name+' '+type);
   this.db.exec(`CREATE TABLE IF NOT EXISTS learning_chess_requests(user_id TEXT NOT NULL,request_id TEXT NOT NULL,match_id TEXT NOT NULL REFERENCES learning_chess_matches(id) ON DELETE CASCADE,fingerprint TEXT NOT NULL,PRIMARY KEY(user_id,request_id));`);
-  this.positions=new Map();this.positionPlies=0;this.pendingSearch=new Map();this.pendingOpenings=new Map();this.hintRates=new Map();
+  this.editedPositions=new(require('./learning-chess-position-edits').ChessPositionEdits)(learning,this);
+  this.takeover=new(require('./learning-chess-takeover').ChessTakeover)(learning,{chess:this});
+  this.standingsCache=new Map();this.positions=new Map();this.positionPlies=0;this.pendingSearch=new Map();this.pendingOpenings=new Map();this.hintRates=new Map();
+  this.db.exec(`CREATE TABLE IF NOT EXISTS learning_chess_standings_version(id INTEGER PRIMARY KEY CHECK(id=1),revision INTEGER NOT NULL);
+   INSERT OR IGNORE INTO learning_chess_standings_version VALUES(1,0);
+   CREATE TRIGGER IF NOT EXISTS learning_chess_standings_insert AFTER INSERT ON learning_chess_matches WHEN NEW.status='finished' OR (NEW.mode IN ('computer','solo') AND json_array_length(NEW.moves_json)>0) BEGIN UPDATE learning_chess_standings_version SET revision=revision+1 WHERE id=1; END;
+   CREATE TRIGGER IF NOT EXISTS learning_chess_standings_delete AFTER DELETE ON learning_chess_matches BEGIN UPDATE learning_chess_standings_version SET revision=revision+1 WHERE id=1; END;
+   CREATE TRIGGER IF NOT EXISTS learning_chess_standings_update AFTER UPDATE ON learning_chess_matches WHEN OLD.status='finished' OR NEW.status='finished' OR (NEW.mode IN ('computer','solo') AND (OLD.status<>NEW.status OR substr(OLD.updated_at,1,10)<>substr(NEW.updated_at,1,10) OR (json_array_length(OLD.moves_json)=0)<>(json_array_length(NEW.moves_json)=0))) OR OLD.white_id<>NEW.white_id OR OLD.black_id IS NOT NEW.black_id OR OLD.activity_id<>NEW.activity_id OR OLD.black_activity_id IS NOT NEW.black_activity_id OR OLD.human_color<>NEW.human_color OR OLD.mode<>NEW.mode BEGIN UPDATE learning_chess_standings_version SET revision=revision+1 WHERE id=1; END;
+  `);
   this.db.exec(`CREATE INDEX IF NOT EXISTS learning_chess_global_status ON learning_chess_matches(status,updated_at);
    CREATE INDEX IF NOT EXISTS learning_chess_white_scope ON learning_chess_matches(white_id,activity_id);
    CREATE INDEX IF NOT EXISTS learning_chess_black_scope ON learning_chess_matches(black_id,COALESCE(black_activity_id,activity_id));
@@ -174,13 +182,25 @@ class ChessMatches {
   }catch{return false;}
  }
  isSeat(m,user){return m.white_id===user.id||m.black_id===user.id;}
+ positionEdits(m){return this.editedPositions.edits(m);}
+ history(m){return this.editedPositions.history(m);}
+ historyFingerprint(m){return this.editedPositions.fingerprint(m);}
+ engineHistory(m,moves){return this.editedPositions.engineHistory(m,moves);}
+ playFrom(m,move,extra=[]){return this.editedPositions.playFrom(m,move,extra);}
+ continueComputer(user,activityId,id,input,options){return this.takeover.continue(user,activityId,id,input,options);}
+ transform(user,classId,id,input){return this.editedPositions.transform(user,classId,id,input);}
  position(m){
-  const cached=this.positions.get(m.id);if(cached?.moves===m.moves_json)return cached;
+  const edits=this.positionEdits(m),editKey=JSON.stringify(edits),cached=this.positions.get(m.id);if(cached?.moves===m.moves_json&&cached.editKey===editKey)return cached;
   const moves=JSON.parse(m.moves_json);if(!Array.isArray(moves)||moves.length>20000)error(409,'Chess history exceeds its supported bound.');
-  const history=historyOf(moves),value={moves:m.moves_json,plies:moves.length,state:history.at(-1),claims:claimable(history)};
+  const history=this.history(m),prior=cached?JSON.parse(cached.moves):[],prefix=cached&&cached.editKey===editKey&&Array.isArray(cached.sanMoves)&&moves.length>=prior.length&&prior.every((move,i)=>move===moves[i]);
+  const sanMoves=prefix?cached.sanMoves.slice():[],notation=require('./learning-chess-review').san;
+  // Reuse only an exact validated history prefix. Polls reuse this bounded cache;
+  // newly confirmed plies append notation without recomputing earlier SAN.
+  for(let i=sanMoves.length;i<moves.length;i++){const choices=legal(history[i]),selected=choices.find(move=>uci(move)===moves[i]);sanMoves.push(notation(history[i],selected,choices));}
+  const value={editKey,moves:m.moves_json,plies:moves.length,state:history.at(-1),claims:claimable(edits.length?history.slice(edits.at(-1).ply):history),sanMoves};
   if(cached){this.positionPlies-=cached.plies;this.positions.delete(m.id);}
   this.positions.set(m.id,value);this.positionPlies+=value.plies;
-  // Cache only the final state and claims, never all historical board arrays,
+  // Cache final state, claims and bounded SAN, never all historical board arrays,
   // identity, authorization, names or clocks. Exact move text owns invalidation.
   // Cover one full 250-open + 100-finished monitoring response without entry
   // thrashing, while separately bounding the retained serialized move text.
@@ -229,7 +249,7 @@ class ChessMatches {
  }
  tick(available,now=Date.now()){
   if(!available())return;
-  try{this.expireClocks(now);if(this.lastQueueSweep===undefined||now-this.lastQueueSweep>=60000){this.expireWaiting(now);this.learning.adaptive?.backfill({limit:5});this.lastQueueSweep=now;}this.clockError=false;}catch{this.clockError=true;}
+  try{this.expireClocks(now);if(this.lastQueueSweep===undefined||now-this.lastQueueSweep>=60000){this.expireWaiting(now);this.learning.chessLifecycle?.sweep(now);this.learning.adaptive?.backfill({limit:5});this.lastQueueSweep=now;}this.clockError=false;}catch{this.clockError=true;}
  }
  startClocks(available){this.clockTimer=setInterval(()=>this.tick(available),1000);this.clockTimer.unref?.();}
  close(){clearInterval(this.clockTimer);this.computer?.close?.();}
@@ -281,9 +301,38 @@ class ChessMatches {
   const a=this.db.prepare('SELECT class_id FROM learning_activities WHERE id=?').get(m.activity_id);
   try{if(a){this.learning.membership(user,a.class_id,true);return a.class_id;}}catch{}return null;
  }
+ permanentlyUnavailable(m){
+  for(const id of [m.white_id,m.mode==='multiplayer'?m.black_id:null].filter(Boolean)){
+   if(!this.db.prepare('SELECT 1 FROM users WHERE id=?').get(id))return true;
+   if(this.db.prepare('SELECT revoked FROM learning_direct_participants WHERE user_id=?').get(id)?.revoked)return true;
+   if(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='learning_chess_public_participants'").get()&&this.db.prepare('SELECT revoked FROM learning_chess_public_participants WHERE user_id=?').get(id)?.revoked)return true;
+  }return false;
+ }
+ archiveClass(user,m){
+  if(!this.teacher(user)||m.status!=='active'||!this.permanentlyUnavailable(m))return null;
+  for(const activityId of [m.activity_id,m.black_activity_id].filter(Boolean)){
+   const activity=this.db.prepare('SELECT class_id FROM learning_activities WHERE id=?').get(activityId);
+   try{if(activity){this.learning.membership(user,activity.class_id,true);return activity.class_id;}}catch{}
+  }return null;
+ }
+ archiveUnavailable(user,classId,matchId,input){
+  if(!this.teacher(user))error(403,'Teacher access required.');this.learning.membership(user,classId,true);
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==1||!Number.isSafeInteger(input.revision)||input.revision<0)error(400,'Only the current match revision is accepted.');
+  this.learning.adaptive?.writable();
+  return this.store.tx(()=>{
+   const m=this.row(matchId);if(!m)error(404,'Game not found.');
+   const allowed=this.db.prepare('SELECT 1 FROM learning_activities WHERE class_id=? AND id IN (?,?)').get(classId,m.activity_id,m.black_activity_id);
+   if(!allowed)error(404,'Game not found in this class.');
+   if(m.status!=='active'||m.revision!==input.revision||!this.permanentlyUnavailable(m))error(409,'Only an active game with a permanently revoked participant can be archived. Refresh first.');
+   const changed=this.db.prepare("UPDATE learning_chess_matches SET status='finished',result=NULL,reason='unavailable archived',turn_started_at=NULL,draw_offer=NULL,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND status='active'").run(new Date().toISOString(),m.id,m.revision);
+   if(!changed.changes)error(409,'The game changed.');
+   this.learning.event(user,m.activity_id,'chess.unavailable.archive',m.id,{revision:m.revision,source:'teacher',noResult:true});
+   this.learning.adaptive?.recordCompleted(m.id);return this.render(this.row(m.id),user);
+  });
+ }
  render(m,viewer){
   const moves=JSON.parse(m.moves_json),position=this.position(m),state=position.state,names=this.names(m,viewer);
-  const cleanupClassId=this.cleanupClass(viewer,m);
+  const cleanupClassId=this.cleanupClass(viewer,m),archiveClassId=this.archiveClass(viewer,m),transformClassId=this.editedPositions.authorizedClass(viewer,m),closeClassId=this.editedPositions.authorizedClass(viewer,m,true);
   let adaptive;
   if(m.mode==='computer'&&m.white_id===viewer.id&&['adaptive','adaptive-coach','adaptive-practice'].includes(m.difficulty)){
    try{adaptive=this.learning.adaptive?.lastDecision(viewer,m.activity_id,m.id,{teacher:this.teacher(viewer)})||null;}
@@ -293,12 +342,12 @@ class ChessMatches {
    timeControl:m.time_control||'none',clocks:this.clock(m),drawOffer:m.draw_offer===viewer.id?'you':m.draw_offer?'opponent':null,drawClaims:m.status==='active'?position.claims:{repetition:false,fiftyMove:false},
    legalMoves:m.status==='active'?legal(state).map(uci):[],inCheck:checked(state),difficulty:m.difficulty||'beginner',personality:m.personality||'dynamic',
    ...(adaptive!==undefined?{adaptive}:{}),
-   fen:fen(state),turn:state.t===1?'white':'black',moves,revision:m.revision,
+   positionVersion:this.positionEdits(m).at(-1)?.revision||0,...this.takeover.project(m,viewer),fen:fen(state),turn:state.t===1?'white':'black',moves,sanMoves:position.sanMoves.slice(),revision:m.revision,
    createdAt:m.created_at,updatedAt:m.updated_at,white:names.white,black:names.black,
    humanColor:m.mode==='computer'?(m.human_color||'white'):null,myColor:m.white_id===viewer.id?(m.mode==='computer'?(m.human_color||'white'):'white'):m.black_id===viewer.id?'black':null,
    canJoin:m.status==='waiting'&&m.white_id!==viewer.id&&this.queueFresh(m)&&this.seatAvailable(m,'white'),
    // Activity identifiers stay private to the teacher operator API.
-   ...(this.teacher(viewer)?{activityId:m.activity_id,seatClassId:this.seatClass(viewer,m),queueFresh:m.status==='waiting'?this.queueFresh(m):null,canCancelQueue:!!cleanupClassId,cleanupClassId}:{}),
+   ...(this.teacher(viewer)?{activityId:m.activity_id,seatClassId:this.seatClass(viewer,m),queueFresh:m.status==='waiting'?this.queueFresh(m):null,canCancelQueue:!!cleanupClassId,cleanupClassId,canArchiveUnavailable:!!archiveClassId,archiveClassId,canTransform:!!transformClassId,transformClassId,canClose:!!closeClassId,closeClassId}:{}),
   };
  }
  get(user,activityId,matchId,{teacher=false}={}){
@@ -344,21 +393,31 @@ class ChessMatches {
  }
  progress(user,activityId){
   const rows=this.db.prepare('SELECT * FROM learning_chess_matches WHERE (white_id=? AND activity_id=?) OR (black_id=? AND COALESCE(black_activity_id,activity_id)=?)').all(user.id,activityId,user.id,activityId);
-  return Math.min(5,rows.reduce((total,m)=>{const n=JSON.parse(m.moves_json).length;return total+(m.mode==='solo'?n:m.mode==='computer'&&m.human_color==='black'?Math.floor(n/2):m.white_id===user.id?Math.ceil(n/2):Math.floor(n/2));},0));
+  return Math.min(5,rows.reduce((total,m)=>{const n=JSON.parse(m.moves_json).length,inherited=this.db.prepare('SELECT inherited_plies FROM learning_chess_continuations WHERE match_id=?').get(m.id)?.inherited_plies||0,count=plies=>m.mode==='solo'?plies:m.mode==='computer'&&m.human_color==='black'?Math.floor(plies/2):m.white_id===user.id?Math.ceil(plies/2):Math.floor(plies/2);return total+count(n)-count(inherited);},0));
  }
- leaderboard(viewer,activityId=null,{teacher=false}={}){
+ leaderboard(viewer,activityId=null,{teacher=false,...filters}={}){
   if(teacher){
    if(!this.teacher(viewer))error(403,'Teacher access required.');
   }else this.authorize(viewer,activityId,false);
-  return this.standings(viewer,{teacher});
+  return this.standings(viewer,{teacher,...filters});
  }
- standings(viewer,{teacher=false}={}){
+ standings(viewer,{teacher=false,from='',to='',offset=0,limit=100}={}){
+  const number=value=>typeof value==='string'&&/^(0|[1-9][0-9]{0,5})$/.test(value)?Number(value):value;
+  offset=number(offset);limit=number(limit);
+  const date=value=>typeof value==='string'&&(!value||/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value);
+  if(!date(from)||!date(to)||from&&to&&from>to||!Number.isSafeInteger(offset)||offset<0||offset>100000||!Number.isSafeInteger(limit)||limit<1||limit>100)error(400,'Use valid date filters and a bounded leaderboard page.');
+  const revision=this.db.prepare('SELECT revision FROM learning_chess_standings_version WHERE id=1').get().revision,key=from+'|'+to;
+  let cached=this.standingsCache.get(key);
+  if(!cached||cached.revision!==revision){
+   let dateWhere='';const dateArgs=[];
+   if(from){dateWhere+=' AND updated_at>=?';dateArgs.push(from+'T00:00:00.000Z');}
+   if(to){dateWhere+=' AND updated_at<?';dateArgs.push(new Date(Date.parse(to)+86400000).toISOString());}
   const emptyPractice=()=>({started:0,active:0,games:0,wins:0,losses:0,draws:0,stopped:0,winRate:0});
   const players=new Map(),ensure=(id,activity)=>{
    if(!players.has(id))players.set(id,{id,sourceActivityId:activity,games:0,wins:0,losses:0,draws:0,mateWins:0,forfeitWins:0,timeoutWins:0,mateLosses:0,forfeitLosses:0,timeoutLosses:0,movesTotal:0,winMovesTotal:0,mateMovesTotal:0,fastestMate:null,currentWinStreak:0,bestWinStreak:0});
    const p=players.get(id);if(activity)p.sourceActivityId=activity;return p;
   };
-  const games=this.db.prepare("SELECT id,activity_id,black_activity_id,white_id,black_id,result,reason,json_array_length(moves_json) plies FROM learning_chess_matches WHERE status='finished' AND mode='multiplayer' AND black_id IS NOT NULL AND result IN ('white','black','draw') AND reason NOT IN ('queue cancelled','queue expired','inactive game','move limit') ORDER BY updated_at,id").all();
+  const games=this.db.prepare("SELECT id,activity_id,black_activity_id,white_id,black_id,result,reason,json_array_length(moves_json) plies FROM learning_chess_matches WHERE status='finished' AND mode='multiplayer' AND black_id IS NOT NULL AND result IN ('white','black','draw') AND reason NOT IN ('queue cancelled','queue expired','inactive game','move limit') "+dateWhere+" ORDER BY updated_at,id").all(...dateArgs);
   for(const game of games)for(const seat of ['white','black']){
    const p=ensure(game[seat+'_id'],seat==='white'?game.activity_id:game.black_activity_id||game.activity_id),moves=seat==='white'?Math.ceil(game.plies/2):Math.floor(game.plies/2);
    p.games++;p.movesTotal+=moves;
@@ -366,25 +425,32 @@ class ChessMatches {
    if(game.result===seat){p.wins++;p.winMovesTotal+=moves;p.currentWinStreak++;p.bestWinStreak=Math.max(p.bestWinStreak,p.currentWinStreak);if(category)p[category+'Wins']++;if(category==='mate'){p.mateMovesTotal+=moves;p.fastestMate=p.fastestMate===null?moves:Math.min(p.fastestMate,moves);}}
    else{p.currentWinStreak=0;if(game.result==='draw')p.draws++;else{p.losses++;if(category)p[category+'Losses']++;}}
   }
-  for(const row of this.db.prepare("SELECT white_id,activity_id,mode,status,result,reason,human_color FROM learning_chess_matches WHERE mode IN ('computer','solo') AND json_array_length(moves_json)>0").all()){
+  for(const row of this.db.prepare("SELECT white_id,activity_id,mode,status,result,reason,human_color FROM learning_chess_matches WHERE mode IN ('computer','solo') AND json_array_length(moves_json)>0"+dateWhere).all(...dateArgs)){
    const p=ensure(row.white_id,row.activity_id);p.practice=(p.practice||0)+1;p[row.mode]=(p[row.mode]||0)+1;const stats=p[row.mode+'Stats']||emptyPractice();stats.started++;
-   if(row.status==='active')stats.active++;else if(['practice ended','inactive game'].includes(row.reason))stats.stopped++;else if(row.status==='finished'){stats.games++;stats[row.result==='draw'?'draws':row.result===(row.mode==='computer'?(row.human_color||'white'):'white')?'wins':'losses']++;}
+   if(row.status==='active')stats.active++;else if(['practice ended','inactive game','unavailable archived'].includes(row.reason))stats.stopped++;else if(row.status==='finished'){stats.games++;stats[row.result==='draw'?'draws':row.result===(row.mode==='computer'?(row.human_color||'white'):'white')?'wins':'losses']++;}
    stats.winRate=stats.games?Math.round(100*stats.wins/stats.games):0;p[row.mode+'Stats']=stats;
   }
-  const average=(total,count)=>count?Math.round(total/count*10)/10:null;
-  const result=[...players.values()].map(p=>{
-   const playerKey='Player-'+crypto.createHash('sha256').update(p.id).digest('hex').slice(0,8).toUpperCase();let label=this.publicName(p.id,p.sourceActivityId,'white');
+   const average=(total,count)=>count?Math.round(total/count*10)/10:null;
+   const rows=[...players.values()].map(p=>{
+    const playerKey='Player-'+crypto.createHash('sha256').update(p.id).digest('hex').slice(0,8).toUpperCase();
+    const {movesTotal,winMovesTotal,mateMovesTotal,...stats}=p;
+    return {...stats,playerKey,winRate:p.games?Math.round(100*p.wins/p.games):0,avgGameMoves:average(movesTotal,p.games),avgMovesPerWin:average(winMovesTotal,p.wins),avgMovesToMate:average(mateMovesTotal,p.mateWins),practice:p.practice||0,computer:p.computer||0,solo:p.solo||0,computerStats:p.computerStats||emptyPractice(),soloStats:p.soloStats||emptyPractice()};
+   }).sort((a,b)=>b.mateWins-a.mateWins||b.wins-a.wins||b.games-a.games||b.winRate-a.winRate||a.playerKey.localeCompare(b.playerKey));
+   cached={revision,rows,rankedPlayers:rows.filter(p=>p.games>0).length};
+   if(this.standingsCache.size>=8&&!this.standingsCache.has(key))this.standingsCache.delete(this.standingsCache.keys().next().value);
+   this.standingsCache.set(key,cached);
+  }
+  const project=(p,index)=>{
+   let label=this.publicName(p.id,p.sourceActivityId,'white');
    if(teacher){try{const a=this.db.prepare('SELECT class_id FROM learning_activities WHERE id=?').get(p.sourceActivityId);if(a){this.learning.membership(viewer,a.class_id,true);label=this.alias(p.id,p.sourceActivityId);}}catch{}}
-   const {id,sourceActivityId,movesTotal,winMovesTotal,mateMovesTotal,...publicStats}=p;
-   return {...publicStats,playerKey,label,me:p.id===viewer.id,winRate:p.games?Math.round(100*p.wins/p.games):0,avgGameMoves:average(movesTotal,p.games),avgMovesPerWin:average(winMovesTotal,p.wins),avgMovesToMate:average(mateMovesTotal,p.mateWins),practice:p.practice||0,computer:p.computer||0,solo:p.solo||0,computerStats:p.computerStats||emptyPractice(),soloStats:p.soloStats||emptyPractice()};
-  }).sort((a,b)=>b.mateWins-a.mateWins||b.wins-a.wins||b.games-a.games||b.winRate-a.winRate||a.playerKey.localeCompare(b.playerKey));
-  return {players:result.slice(0,100).map((p,i)=>({rank:i+1,...p})),totalPlayers:result.length,rankedPlayers:result.filter(p=>p.games>0).length,rules:'Checkmate wins rank first. Total wins include separately labeled forfeits and time-outs. Move averages count each player’s own moves. Practice results are separate.',identity:'LMS-reported player accounts are not verified unique people.'};
+   const {id,sourceActivityId,...stats}=p;return {rank:index+1,...stats,computerStats:{...stats.computerStats},soloStats:{...stats.soloStats},label,me:id===viewer.id};
+  };
+  const ownIndex=viewer.id?cached.rows.findIndex(p=>p.id===viewer.id):-1;
+  return {players:cached.rows.slice(offset,offset+limit).map((p,i)=>project(p,offset+i)),ownRank:ownIndex<0?null:project(cached.rows[ownIndex],ownIndex),totalPlayers:cached.rows.length,rankedPlayers:cached.rankedPlayers,pagination:{offset,limit,nextOffset:offset+limit<cached.rows.length?offset+limit:null},filters:{from,to},rules:'Checkmate wins rank first. Total wins include separately labeled forfeits and time-outs. Move averages count each player’s own moves. Practice results are separate.',identity:'LMS-reported player accounts are not verified unique people.'};
  }
  displayLeaderboard(){
-  const now=performance.now(),change=this.db.prepare('SELECT total_changes() n').get().n,version=this.db.prepare('PRAGMA data_version').get().data_version;
-  if(this.displayCache&&this.displayCache.change===change&&this.displayCache.version===version&&now-this.displayCache.at<2000)return this.displayCache.value;
   const board=this.standings({id:null}),value={players:board.players.filter(p=>p.games>0).map(({rank,playerKey,label,games,wins,losses,draws,winRate,mateWins,forfeitWins,timeoutWins,mateLosses,forfeitLosses,timeoutLosses,avgGameMoves,avgMovesPerWin,avgMovesToMate,fastestMate,currentWinStreak,bestWinStreak})=>({rank,playerKey,label,games,wins,losses,draws,winRate,mateWins,forfeitWins,timeoutWins,mateLosses,forfeitLosses,timeoutLosses,avgGameMoves,avgMovesPerWin,avgMovesToMate,fastestMate,currentWinStreak,bestWinStreak})),totalPlayers:board.rankedPlayers,updatedAt:new Date().toISOString()};
-  this.displayCache={at:now,change,version,value};return value;
+  return value;
  }
  heartbeat(user,activityId,{teacher=false}={}){
   this.authorize(user,activityId,false,{teacher});
@@ -448,7 +514,7 @@ class ChessMatches {
   const promise=(async()=>{
    this.learning.adaptive.writable();const fresh=this.learning.adaptive.authorize(user,activityId,{teacher});this.authorize(fresh,activityId,true,{teacher});
    let adaptive,applied;if(['adaptive','adaptive-coach','adaptive-practice'].includes(difficulty)){const own=this.learning.adaptive.own(fresh.id,activityId);adaptive={band:own.band,style:require('./learning-chess-adaptive-decision').PERSONALITIES[personality]||(own.eligibleGames>=3?own.style:this.learning.adaptive.aggregateStyle()),humanColor:'black',confidence:own.confidence};applied=require('./learning-chess-adaptive-decision').resolveAdaptive(START,adaptive,difficulty);}
-   this.computer??=new(require('./learning-chess-ai').ChessComputer)();const move=await this.computer.choose(START,difficulty,{moves:[],adaptive});play(START,[],move);
+   this.computer??=new(require('./learning-chess-ai').ChessComputer)();const move=await this.computer.choose(START,difficulty,{moves:[],adaptive,actorId:fresh.id+':'+activityId});play(START,[],move);
    this.learning.adaptive.writable();const current=this.learning.adaptive.authorize(user,activityId,{teacher});this.authorize(current,activityId,true,{teacher});
    return this.create(current,activityId,{...options,[BLACK_OPENING]:{move,adaptive,applied}});
   })();this.pendingOpenings.set(key,{fingerprint,promise});
@@ -515,7 +581,7 @@ class ChessMatches {
    const position=this.position(m),state=position.state;let reason=null,offer=m.draw_offer;
    if(input.action==='claim'){
     if(m.mode==='computer'?state.t!==(m.human_color==='black'?-1:1):m.mode!=='solo'&&(state.t===1?m.white_id:m.black_id)!==user.id)error(403,'Only the player to move may claim a draw.');
-    let claims=position.claims;if(input.move!==undefined){const next=legal(state).find(x=>uci(x)===input.move);if(!next)error(409,'The intended move is not legal.');claims=claimable([...historyOf(JSON.parse(m.moves_json)),apply(state,next)]);}
+    let claims=position.claims;if(input.move!==undefined){const next=legal(state).find(x=>uci(x)===input.move);if(!next)error(409,'The intended move is not legal.');claims=claimable([...this.editedPositions.activeHistory(m),apply(state,next)]);}
     if(input.kind==='repetition'&&claims.repetition)reason='threefold repetition';else if(input.kind==='fifty-move'&&claims.fiftyMove)reason='fifty-move rule';else error(409,'This position does not support that draw claim.');
    }else{
     if(m.mode!=='multiplayer'||position.plies<2)error(409,'Draw agreements require both players to have moved.');
@@ -546,7 +612,7 @@ class ChessMatches {
    const whiteTurn=prior.length%2===0;
    if(m.mode==='multiplayer'&&(whiteTurn?m.white_id:m.black_id)!==user.id)error(403,'It is not your turn.');
    if(m.mode==='computer'&&whiteTurn!==(m.human_color!=='black'))error(409,'Computer turn is already in progress.');
-   const initial=play(START,prior,requested),moves=[...prior,requested];let state=initial;
+   const initial=this.playFrom(m,requested),moves=[...prior,requested];let state=initial;
    return {m,moves,state};
   };
   const initial=prepare();let appliedDecision;
@@ -557,7 +623,7 @@ class ChessMatches {
    if(m.mode==='computer'&&state.outcome.status==='active'){
     const computerSide=m.human_color==='black'?'white':'black',humanSide=m.human_color||'white';
     if(clock&&clock[computerSide]<=Date.now()-receivedAt){clock[computerSide]=0;state.outcome={status:'finished',result:canMate(parse(state.fen),humanSide==='white'?1:-1)?humanSide:'draw',reason:'timeout'};}
-    else{state=play(START,moves,computerMove);moves.push(computerMove);if(clock)clock[computerSide]=clock[computerSide]-(Date.now()-receivedAt)+clock.increment;}
+    else{state=this.playFrom(m,computerMove,[requested]);moves.push(computerMove);if(clock)clock[computerSide]=clock[computerSide]-(Date.now()-receivedAt)+clock.increment;}
    }
    const offer=state.outcome.status==='active'&&m.draw_offer===user.id?m.draw_offer:null;
    const changed=this.db.prepare('UPDATE learning_chess_matches SET moves_json=?,status=?,result=?,reason=?,white_ms=?,black_ms=?,turn_started_at=?,draw_offer=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?')
@@ -573,7 +639,7 @@ class ChessMatches {
    const adaptive=['adaptive','adaptive-coach','adaptive-practice'].includes(initial.m.difficulty)?this.learning.adaptive.decision(user,activityId,initial.m,initial.moves,{teacher}):undefined;
    if(adaptive)appliedDecision=require('./learning-chess-adaptive-decision').resolveAdaptive(initial.state.fen,adaptive,initial.m.difficulty);
    const key=matchId+':'+revision;if(this.pendingSearch.has(key))error(409,'This computer move is already being processed.');this.pendingSearch.set(key,receivedAt);
-   return this.computer.choose(initial.state.fen,initial.m.difficulty||'beginner',{moves:initial.moves,adaptive}).then(commit).finally(()=>this.pendingSearch.delete(key));
+   return this.computer.choose(initial.state.fen,initial.m.difficulty||'beginner',{...this.engineHistory(initial.m,initial.moves),adaptive,actorId:user.id+':'+activityId}).then(commit).finally(()=>this.pendingSearch.delete(key));
   }
   return commit(null);
  }

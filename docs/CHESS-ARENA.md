@@ -7,6 +7,16 @@ creates an isolated participant with a private bearer saved in LMS suspend data.
 Reported names never verify identity, authorize attendance or merge accounts.
 Different assignments can therefore give one human separate leaderboard entries.
 
+Teacher game-management controls, optional idle draws and configurable computer
+continuation are documented in [game lifecycle](CHESS-GAME-LIFECYCLE.md).
+The Control Center also provides Piece Magic for authorized active boards:
+select an occupied square and replace its piece/color, including duplicate
+non-king types. The same match, seats and history remain saved; subsequent moves
+use the changed position. As explicitly requested, results still count in normal
+competitive standings, with no edited-game badge. An internal before/after audit
+supports recovery. Kings, engine-safe piece limits and playable-position checks
+remain enforced. Class-event boards retain their original pairing and scoring.
+
 Administrators may separately enable [public name-only chess](CHESS-PUBLIC.md)
 at `/learn/chess-public`. Its private browser connection is independent of SCORM,
 self-reported names are not verified identity, and no LMS grades are reported.
@@ -62,14 +72,16 @@ research, not a claim of implemented functionality.
 All classes share matchmaking. Each seat retains its original assignment and
 private bearer scope. Both must retain access before matching or moving. Up to
 12 waiting/active games per account are saved, with an instance limit of 250.
-Untimed games do not expire through inactivity. Unique persisted creation request
+Untimed games do not expire through inactivity by default. Explicit teacher
+idle-game policies are the exception described above. Unique persisted creation request
 IDs make retries idempotent while allowing multiple games. Legacy clients retain
 resume behavior. Automatic matching uses recently connected waiting players.
 Unjoined multiplayer requests with zero moves automatically expire after 24 hours
 without either a queue update or an owner heartbeat for that assignment. The
 freeze-aware background sweep runs at most once per minute and retains the
-request as `queue expired`, with no win, loss or draw. Active untimed games never
-expire because a player is offline; expired requests can be replaced by creating
+request as `queue expired`, with no win, loss or draw. Active untimed games remain
+saved offline unless all applicable teacher idle policies permit closure;
+expired requests can be replaced by creating
 a new game.
 Students can cancel queues, forfeit multiplayer or stop practice; normal chess
 endings also finish games.
@@ -108,7 +120,7 @@ freeze-aware chess maintenance timer. Historical computer games with unknown
 assistance cannot estimate strength. This is adaptive selection, not online
 neural-network retraining. See [adaptive design](CHESS-ADAPTIVE-BOTS-RESEARCH.md).
 
-Thirty-two original guided drills validate attempts on the server and save private,
+Thirty-eight original guided drills validate attempts on the server and save private,
 assistance-aware progress. Their start/attempt/hint routes use revisions and
 request IDs, scoped private bearers, availability checks and transactional audit.
 They never change live matches or grades. Local Square finder practice adds

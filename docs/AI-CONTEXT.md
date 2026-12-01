@@ -1,3 +1,7 @@
+Teacher Piece Magic, opt-in idle draws and computer continuation: read [game lifecycle](CHESS-GAME-LIFECYCLE.md). Piece changes retain competitive results by operator request; keep internal position history, fresh class authority and inherited-move credit protection.
+
+Chess reliability and classroom-scale follow-up: see [implementation and acceptance](CHESS-REVIEW-IMPROVEMENTS.md). Preserve old SCORM heartbeats, per-participant admission, explicit no-result archival, bounded engine queuing, fresh name/permission projections and presentation-only preferences.
+
 For Chess Arena behavior and remaining LMS acceptance, read [Chess Arena](CHESS-ARENA.md).
 Keep server-owned legal moves/results, account-based global multiplayer standings,
 separate computer/solo statistics, first-name/last-initial public rankings and class-authorized

@@ -61,12 +61,17 @@ function createStudentGateway({app,store,allowLoopbackHttp=false,isStopping=()=>
     const chessAlias=!!mainOrigin&&host===new URL(mainOrigin).host&&typeof req.url==='string'&&req.url.length<=4096&&!/[\\\u0000-\u0020]/.test(req.url)&&!!require('./learning-chess-public-transport').route(req.method,req.url.split('?')[0]);
     if(!loopback||(!studentHost&&!chessAlias)||(!allowLoopbackHttp&&req.headers['x-forwarded-proto']!=='https'))return deny(res,404,'Not found.');
     if(!allowedPath(req.method,req.url))return deny(res,404,'Not found.');
+    // Approved direct SCORM requests must be able to read admission failures and
+    // Retry-After across the LMS origin. Never apply this to arbitrary routes.
+    if(req.url.split('?')[0].startsWith('/api/v1/learning/direct/'))require('./learning-direct').cors(res);
     const supplied=String(req.headers['cf-connecting-ip']||'');
     const address=net.isIP(supplied)?supplied:peer,now=clock(),window=Math.floor(now/60000);
     for(const [key,item] of buckets)if(item.window!==window)buckets.delete(key);
     if(!buckets.has(address)&&buckets.size>=10000)return deny(res,429,'Connection limit reached. Try again shortly.');
     const item=buckets.get(address)||{window,count:0};item.count++;buckets.set(address,item);
-    if(item.count>1200){res.setHeader('Retry-After','60');return deny(res,429,'Connection limit reached. Try again shortly.');}
+    // Shared school egress is a network abuse boundary, not a single learner.
+    // The application separately budgets authenticated users and failed auth.
+    if(item.count>6000){res.setHeader('Retry-After','60');return deny(res,429,'Connection limit reached. Try again shortly.');}
     publicRequests.add(req);
     // The shared application sets its usual headers first. Reapply the stricter
     // student policy immediately before the response is committed.

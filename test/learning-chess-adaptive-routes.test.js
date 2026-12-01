@@ -9,7 +9,7 @@ test('new computer games default to live adaptation, persist confirmed decisions
   const created=await f.request(f.a,base,'POST',{mode:'computer',requestId:crypto.randomUUID(),adaptive:{band:5,style:'attacking'}});assert.equal(created.status,200);assert.equal(created.body.match.difficulty,'adaptive');
   const moved=await f.request(f.a,base+'/matches/'+created.body.match.id+'/move','POST',{move:'e2e4',revision:0,adaptive:{band:5}});assert.equal(moved.status,200);
   assert.equal(captured.difficulty,'adaptive');assert.deepEqual(captured.options.moves,['e2e4']);assert.equal(captured.options.adaptive.band,1);
-  assert.deepEqual(moved.body.match.adaptive,{band:1,style:'balanced',revision:1});assert.deepEqual(moved.body.match.moves,['e2e4','e7e5']);
+  assert.equal(moved.body.match.adaptive.band,1);assert.equal(moved.body.match.adaptive.style,'balanced');assert.equal(moved.body.match.adaptive.revision,1);assert.equal(moved.body.match.adaptive.baseBand,1);assert.match(moved.body.match.adaptive.reason,/saved adaptive band/);assert.deepEqual(moved.body.match.moves,['e2e4','e7e5']);
   assert.equal((await f.request(f.a,base+'/matches/'+created.body.match.id+'/move','POST',{move:'e2e4',revision:0})).status,409);
   assert.equal(f.store.db.prepare('SELECT band_turns FROM learning_chess_adaptive_provenance WHERE match_id=?').get(created.body.match.id).band_turns,1);
   const old=c.create(f.a,id,{mode:'computer',difficulty:'standard',requestId:crypto.randomUUID()});assert.equal(c.row(old.id).difficulty,'standard');

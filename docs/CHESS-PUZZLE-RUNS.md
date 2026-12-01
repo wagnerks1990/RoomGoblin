@@ -14,7 +14,7 @@ attempt for that challenge through their existing private assignment identity;
 starting again resumes or displays that original attempt, without resetting time
 or points. Personal untimed survival remains available separately, including after
 an expired, stopped, or completed daily attempt. Survival uses a bounded sequence
-of eighteen original single-position objectives and ends on its first legal wrong
+of eighteen original single-position objectives: a consistent pawn warmup followed by seventeen distinct, shuffled authored positions. Each new run varies, while its persisted sequence never changes on resume. It ends on its first legal wrong
 answer or completion. Illegal moves are rejected without advancing the run.
 
 The server owns the start time, deadline, sequence snapshot, objective, legal-move
@@ -39,7 +39,7 @@ saved run copies that snapshot. A curriculum wording update cannot change an
 already-started run's answer or objective. Only the current objective, position,
 legal moves and already-requested hints are projected; stored examples and hidden
 hints are not sent. A standard solution uses the authored legal move, except the
-back-rank mate objective verifies actual check with no legal reply.
+back-rank, rook-and-king and queen-and-king mate objectives verify actual check with no legal reply.
 
 ## Persistence and UI
 

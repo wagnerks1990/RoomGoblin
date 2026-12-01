@@ -20,15 +20,16 @@ function position(fen) {
 }
 
 export class ChessCinema {
-  constructor(container, { onSquare = () => {}, onFailure = () => {} } = {}) {
-    this.container = container; this.onSquare = onSquare; this.onFailure = onFailure;
+  constructor(container, { onSquare = () => {}, onFailure = () => {}, onDrag = null, onCameraChange = () => {} } = {}) {
+    this.container = container; this.onSquare = onSquare; this.onFailure = onFailure;this.onDrag=onDrag;this.onCameraChange=onCameraChange;
+    this.qualityMode='auto';this.quality='medium';this.slowFrames=0;
     this.disposed = false; this.failed = false; this.frame = 0; this.meshes = new Map(); this.tiles = [];
     this.geometries = new Set(); this.materials = new Set(); this.textures = new Set(); this.animation = null; this.snapshot = null;
     this.motion = matchMedia('(prefers-reduced-motion: reduce)');
     this.cameraView = cameraView();
     this.canvas = document.createElement('canvas');
     this.canvas.setAttribute('aria-hidden', 'true');
-    this.canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:manipulation;border-radius:12px';
+    this.canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;border-radius:12px';
     const context = this.canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'low-power' });
     if (!context) throw Error('3D chess needs WebGL2. Use the 2D board on this device.');
     try {
@@ -44,7 +45,7 @@ export class ChessCinema {
       this.scene.fog = new THREE.Fog(0x101c29, 17, 35);
       this.camera = new THREE.PerspectiveCamera(39, 1, 0.1, 60);
       this.scene.add(new THREE.HemisphereLight(0xd8e3f0, 0x141c2b, 1.1));
-      const key = new THREE.DirectionalLight(0xffe4bb, 3.6); key.position.set(-5, 12, 7);
+      const key = new THREE.DirectionalLight(0xffe4bb, 3.6);this.keyLight=key; key.position.set(-5, 12, 7);
       key.castShadow=true;key.shadow.mapSize.set(512,512);Object.assign(key.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:25});key.shadow.bias=-0.001;this.scene.add(key);
       const rim = new THREE.DirectionalLight(0x6ce5cf, 1.5); rim.position.set(6, 5, -5); this.scene.add(rim);
       // Broad neutral fill reveals the dark army's carved silhouettes without
@@ -91,29 +92,51 @@ export class ChessCinema {
       this.selectedMaterial = this.material({ color: 0xffd279, transparent: true, opacity: 0.8, depthWrite: false });
       this.dustMaterial = this.material({color:0xb5b1a4,transparent:true,opacity:0.25,depthWrite:false});
       this.raycaster = new THREE.Raycaster(); this.pointer = new THREE.Vector2();
-      this.click = event => {
-        if (this.disabled || this.failed || this.disposed || this.presentationQueue || this.cameraBusy&&this.animation || this.battleCamera&&this.animation?.captured) return;
-        const r = this.canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
-        this.pointer.set((event.clientX-r.left)/r.width*2-1, 1-(event.clientY-r.top)/r.height*2);
-        this.raycaster.setFromCamera(this.pointer, this.camera);
-        const hits = this.raycaster.intersectObjects([...this.tiles,...this.meshes.values()], true);
-        for(const hit of hits){
-          const instanced=hit.object.userData.squares?.[hit.instanceId];if(instanced){this.onSquare(instanced);break;}
-          let object=hit.object;while(object&&!object.userData.square)object=object.parent;if(object?.userData.square){this.onSquare(object.userData.square);break;}
-        }
+      this.click = event => {if(this.suppressClick){this.suppressClick=false;return;}if(!this.inputBlocked(true)){const square=this.pickSquare(event);if(square)this.onSquare(square);}};
+      this.pointerDown=event=>{
+        if(this.failed||this.disposed||this.gesture||![0,2].includes(event.button))return;
+        this.suppressClick=false;
+        const camera=event.button===2||event.altKey;
+        if(!camera&&(this.selectionOnly||this.inputBlocked()))return;
+        const from=camera?null:this.pickSquare(event),mesh=this.meshes.get(from);
+        this.gesture={id:event.pointerId,x:event.clientX,y:event.clientY,camera,view:this.getCameraView(),from,mesh,position:mesh?.position.clone(),moved:false};
+        this.canvas.setPointerCapture?.(event.pointerId);
       };
+      this.pointerMove=event=>{
+        const g=this.gesture;if(!g||event.pointerId!==g.id)return;
+        const dx=event.clientX-g.x,dy=event.clientY-g.y;if(!g.moved&&Math.hypot(dx,dy)<6)return;g.moved=true;
+        if(g.camera){this.setCameraView({orbit:g.view.orbit+dx*0.35,tilt:g.view.tilt+dy*0.2});this.onCameraChange(this.getCameraView());return;}
+        if(this.inputBlocked()){this.cancelGesture();return;}
+        if(g.mesh){this.pickSquare(event,true);const target=new THREE.Vector3();if(this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),target)){g.mesh.position.set(Math.max(-4,Math.min(4,target.x)),0.15,Math.max(-4,Math.min(4,target.z)));this.canvas.style.cursor='grabbing';this.render();}}
+      };
+      this.pointerUp=event=>{const g=this.gesture;if(!g||g.id!==event.pointerId)return;const to=this.pickSquare(event,true),allowed=!this.inputBlocked();this.cancelGesture();if(g.moved){this.suppressClick=true;if(!g.camera&&allowed&&g.from&&to&&g.from!==to)this.onDrag?.(g.from,to);}};
+      this.pointerCancel=()=>this.cancelGesture();
+      this.wheel=event=>{if(this.disposed||this.failed)return;event.preventDefault();this.setCameraView({zoom:this.getCameraView().zoom*Math.exp(-Math.max(-100,Math.min(100,event.deltaY))*0.002)});this.onCameraChange(this.getCameraView());};
+      this.contextMenu=event=>event.preventDefault();
+      for(const [name,handler]of [['pointerdown',this.pointerDown],['pointermove',this.pointerMove],['pointerup',this.pointerUp],['pointercancel',this.pointerCancel],['lostpointercapture',this.pointerCancel],['contextmenu',this.contextMenu]])this.canvas.addEventListener(name,handler);
+      this.canvas.addEventListener('wheel',this.wheel,{passive:false});window.addEventListener('blur',this.pointerCancel);
       this.loss = event => { event.preventDefault(); this.fail('3D graphics became unavailable. The 2D board is ready.'); };
       this.canvas.addEventListener('click', this.click);
       this.canvas.addEventListener('webglcontextlost', this.loss);
-      this.visibility=()=>{if(document.hidden)this.finishPresentation();else this.render();};
+      this.visibility=()=>{if(document.hidden){this.cancelGesture();this.finishPresentation();}else this.render();};
       this.motionChange=()=>{if(this.motion.matches){this.finishPresentation();this.render();}};
       document.addEventListener('visibilitychange',this.visibility);this.motion.addEventListener('change',this.motionChange);
       container.append(this.canvas);
       this.resizeObserver = new ResizeObserver(() => this.resize()); this.resizeObserver.observe(container);
-      this.resize(); this.orientation('white'); this.render();
+      this.setQuality('auto');this.resize(); this.orientation('white'); this.render();
     } catch (error) { this.destroy(); throw error; }
   }
   material(options) { const material = new THREE.MeshStandardMaterial(options); this.materials.add(material); return material; }
+  inputBlocked(select=false){return (this.disabled&&!(select&&this.selectionOnly))||this.failed||this.disposed||this.presentationQueue||this.cameraBusy&&this.animation||this.battleCamera&&this.animation?.captured;}
+  pickSquare(event,tilesOnly=false){
+    const r=this.canvas.getBoundingClientRect();if(!r.width||!r.height)return null;
+    this.pointer.set((event.clientX-r.left)/r.width*2-1,1-(event.clientY-r.top)/r.height*2);this.raycaster.setFromCamera(this.pointer,this.camera);
+    for(const hit of this.raycaster.intersectObjects(tilesOnly?this.tiles:[...this.tiles,...this.meshes.values()],true)){const square=hit.object.userData.squares?.[hit.instanceId];if(square)return square;let object=hit.object;while(object&&!object.userData.square)object=object.parent;if(object?.userData.square)return object.userData.square;}return null;
+  }
+  cancelGesture(){const g=this.gesture;this.gesture=null;if(!g)return;if(g.moved)this.suppressClick=true;if(g.mesh&&g.position)g.mesh.position.copy(g.position);this.canvas.style.cursor='';if(this.canvas.hasPointerCapture?.(g.id))this.canvas.releasePointerCapture(g.id);if(!this.disposed)this.render();}
+  getQuality(){return {mode:this.qualityMode,effective:this.quality};}
+  setQuality(mode){if(!['auto','low','medium','high'].includes(mode)||this.disposed||this.failed)return false;this.qualityMode=mode;this.applyQuality(mode==='auto'?'medium':mode);return true;}
+  applyQuality(level){this.quality=level;this.slowFrames=0;this.lastAnimationFrame=0;const ratio={low:0.75,medium:1,high:1.5}[level];this.renderer.setPixelRatio(Math.min(devicePixelRatio||1,ratio));this.renderer.shadowMap.enabled=level!=='low';this.keyLight.shadow.mapSize.set(level==='high'?1024:512,level==='high'?1024:512);this.keyLight.shadow.map?.dispose();this.keyLight.shadow.map=null;this.resize();}
   getTheme(){return this.theme;}
   setTheme(name){
     if(!Object.hasOwn(THEMES,name)||this.disposed||this.failed)return false;
@@ -412,11 +435,13 @@ export class ChessCinema {
     let captured=null;
     if(captureSquare){const token=this.meshes.get(captureSquare).userData.token;captured=this.figure(token);captured.position.copy(point(captureSquare));captured.userData.square=captureSquare;}
     const rook=animate&&mover?.toLowerCase()==='k'&&Math.abs(from.charCodeAt(0)-to.charCodeAt(0))===2?{from:(to[0]==='g'?'h':'a')+from[1],to:(to[0]==='g'?'f':'d')+from[1]}:null;
-    // Replace the old presentation completely; newer confirmed state always wins.
-    for(const mesh of [...this.pieces.children]){this.pieces.remove(mesh);this.disposeGeometry(mesh);}
+    // Keep unchanged settled figures. Only moved/captured figures and transient
+    // effects need replacement; polling does not rebuild the whole army.
+    const retained=new Map();for(const [square,token]of next){const old=this.meshes.get(square);if(old?.userData.token===token&&(!animate||square!==to&&square!==rook?.to))retained.set(square,old);}
+    const keep=new Set(retained.values());for(const mesh of [...this.pieces.children])if(!keep.has(mesh)){this.pieces.remove(mesh);this.disposeGeometry(mesh);}
     if(captured)this.pieces.add(captured);
     this.meshes.clear();this.animation=null;
-    for(const [square,token]of next){const mesh=this.figure(token);mesh.userData.square=square;mesh.position.copy(point(square));this.pieces.add(mesh);this.meshes.set(square,mesh);if(!animate||square!==to&&square!==rook?.to)this.bakeFigure(mesh);}
+    for(const [square,token]of next){const mesh=retained.get(square)||this.figure(token);mesh.userData.square=square;mesh.position.copy(point(square));this.restFigure(mesh);if(!retained.has(square))this.pieces.add(mesh);this.meshes.set(square,mesh);if(!animate||square!==to&&square!==rook?.to)this.bakeFigure(mesh);}
     if(!animate)return;
     const moving=this.meshes.get(to),start=point(from),end=point(to);if(!moving)return;
     moving.position.copy(start);const companions=[];
@@ -430,14 +455,15 @@ export class ChessCinema {
     const baseYaw=moving.userData.baseYaw||0,facing=Math.atan2(-(end.x-start.x),-(end.z-start.z)),yawDelta=((facing-baseYaw+Math.PI*3)%(Math.PI*2))-Math.PI;
     this.animation={start:performance.now(),moving,from:start,to:end,captured,companions,halo,dust,baseYaw,yawDelta,fast:!!this.fast};
   }
-  update(match, {orientation='white',effects=true,animate=true,selected=null,targets=[],disabled=false,fast,battleCamera}={}) {
+  update(match, {orientation='white',effects=true,animate=true,selected=null,targets=[],disabled=false,selectionOnly=false,fast,battleCamera}={}) {
     if(this.disposed||this.failed)return;
     try {
-      this.disabled=disabled;if(fast!==undefined)this.fast=!!fast;if(battleCamera!==undefined)this.battleCamera=!!battleCamera;this.orientation(orientation);
+      this.disabled=disabled;this.selectionOnly=!!selectionOnly;if(fast!==undefined)this.fast=!!fast;if(battleCamera!==undefined)this.battleCamera=!!battleCamera;this.orientation(orientation);
       if(this.animation&&(!effects||!animate||this.motion.matches||document.hidden||fast===true&&!this.animation.choreography?.fast))this.finishPresentation();
       const next=position(match?.fen),moves=Array.isArray(match?.moves)?match.moves:[];
       const identity=match?.id,revision=match?.revision;
       const changed=!this.snapshot||this.snapshot.fen!==match.fen||this.snapshot.id!==identity||this.snapshot.revision!==revision;
+      if(this.gesture&&(changed||disabled&&!this.gesture.camera))this.cancelGesture();
       if(changed){
         if(this.presentationQueue){this.presentationQueue=null;this.presentPosition(this.snapshot,position(this.snapshot.fen),null);}
         if(this.animation?.moving){this.animation.moving.position.copy(this.animation.to);this.restFigure(this.animation.moving);}
@@ -449,10 +475,11 @@ export class ChessCinema {
         this.presentPosition(this.presentationQueue?{...match,reason:null,result:null}:match,first?position(first.fen):next,first?.move||null);
         this.snapshot={id:identity,fen:match.fen,revision,moves:moves.slice()};
       }
-      this.disposeGeometry(this.overlays);this.overlays.clear();
-      for(const square of [...new Set([selected,...targets].filter(s=>/^[a-h][1-8]$/.test(s||'')))]){
+      const squares=[...new Set([selected,...targets].filter(s=>/^[a-h][1-8]$/.test(s||'')))],overlayKey=JSON.stringify([selected,squares]);
+      if(this.overlayKey!==overlayKey){this.overlayKey=overlayKey;this.disposeGeometry(this.overlays);this.overlays.clear();
+      for(const square of squares){
         const p=point(square),ring=this.part(this.overlays,new THREE.TorusGeometry(square===selected?0.39:0.16,0.035,6,24),square===selected?this.selectedMaterial:this.marker,p.x,0.055,p.z);ring.rotation.x=-Math.PI/2;
-      }
+      }}
       this.render();
     } catch(error){this.fail('3D chess could not display this position. Use the 2D board.');}
   }
@@ -462,14 +489,19 @@ export class ChessCinema {
     try {
       if(this.frame){cancelAnimationFrame(this.frame);this.frame=0;}
       if(this.animation&&(this.motion.matches||document.hidden))this.finishPresentation();
-      advanceCinema(this, performance.now());
+      const now=performance.now();
+      if(this.animation&&!document.hidden){if(this.lastAnimationFrame){const elapsed=now-this.lastAnimationFrame;this.slowFrames=elapsed>45&&elapsed<1000?this.slowFrames+1:Math.max(0,this.slowFrames-1);}this.lastAnimationFrame=now;}else this.lastAnimationFrame=0;
+      if(this.qualityMode==='auto'&&this.quality!=='low'&&this.slowFrames>=20){this.applyQuality('low');return;}
+      advanceCinema(this, now);
       this.renderer.render(this.scene,this.camera);
     } catch(error){this.fail('3D graphics stopped. Continue using the 2D board.');}
   }
   fail(message){if(this.failed||this.disposed)return;this.failed=true;this.presentationQueue=null;this.cameraBusy=false;if(this.frame)cancelAnimationFrame(this.frame);this.frame=0;this.onFailure(message);}
   destroy(){
-    if(this.disposed)return;this.disposed=true;if(this.frame)cancelAnimationFrame(this.frame);
+    if(this.disposed)return;this.disposed=true;this.cancelGesture();if(this.frame)cancelAnimationFrame(this.frame);
     this.resizeObserver?.disconnect();this.canvas?.removeEventListener('click',this.click);this.canvas?.removeEventListener('webglcontextlost',this.loss);
+    for(const [name,handler]of [['pointerdown',this.pointerDown],['pointermove',this.pointerMove],['pointerup',this.pointerUp],['pointercancel',this.pointerCancel],['lostpointercapture',this.pointerCancel],['contextmenu',this.contextMenu],['wheel',this.wheel]])this.canvas?.removeEventListener(name,handler);
+    window.removeEventListener('blur',this.pointerCancel);
     document.removeEventListener('visibilitychange',this.visibility);this.motion.removeEventListener('change',this.motionChange);
     for(const tile of this.tiles)if(tile.isInstancedMesh)tile.dispose();
     for(const geometry of this.geometries)geometry.dispose();for(const material of this.materials)material.dispose();for(const texture of this.textures)texture.dispose();

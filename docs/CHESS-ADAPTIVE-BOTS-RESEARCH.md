@@ -189,3 +189,13 @@ throughout the game. All personality choices use the existing legal MultiPV
 candidate, 35-centipawn and mate-preservation limits. The completed-review service
 now supplies separate private recurring practice suggestions from structured
 review evidence; it does not retrain Stockfish or silently alter fixed strength.
+
+## Confirmed-decision explanations
+
+A confirmed adaptive computer turn now retains its bounded reason and base band
+alongside the applied band/style/revision. The participant can see whether a
+material signal adjusted that turn or the engine followed the saved band. No
+opponent profile is exposed. Existing saved decisions without explanatory fields
+remain readable. The private profile separately explains the eligible evidence
+window, exclusions, and the three-game threshold for personal style; these are
+statistical practice signals, not a rating or neural model retraining.

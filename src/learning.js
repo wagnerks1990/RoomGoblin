@@ -166,6 +166,8 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   const adaptive=new(require('./learning-chess-adaptive').ChessAdaptive)(learning,{chess,available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.adaptive=adaptive;
   const chessReview=new(require('./learning-chess-review').ChessReview)(learning,{chess,available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessReview=chessReview;
   const chessInsights=new(require('./learning-chess-review-insights').ChessReviewInsights)(learning,{review:chessReview,available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessInsights=chessInsights;
+  const teachingCoach=new(require('./learning-chess-teaching-coach').ChessTeachingCoach)(learning,{chess,available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.teachingCoach=teachingCoach;
+  const chessLifecycle=new(require('./learning-chess-lifecycle').ChessLifecycle)(learning,{chess,available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessLifecycle=chessLifecycle;
   const chessEvents=new(require('./learning-chess-events').ChessEvents)(learning,{chess,available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessEvents=chessEvents;
   const studies=new(require('./learning-chess-studies').ChessStudies)(learning,{training,available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.studies=studies;
   const chessChallenges=new(require('./learning-chess-challenges').ChessChallenges)(learning,{chess,available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessChallenges=chessChallenges;
@@ -177,9 +179,14 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   const chessPublic=new(require('./learning-chess-public').ChessPublic)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessPublic=chessPublic;
   const api="/api/v1/learning";
   const publicChessTransport=require('./learning-chess-public-transport');
+  const learningRateHandler=(req,res)=>{if(req.path.startsWith(api+'/direct/'))require('./learning-direct').cors(res);res.status(429).json({ok:false,error:'Too many requests. Wait for the retry interval before reconnecting.'});};
   const forwardedPublicChess=req=>!isPublicRequest(req)&&['forwarded','x-forwarded-for','x-forwarded-proto','cf-connecting-ip'].some(key=>req.headers[key]!==undefined);
-  app.use(rateLimit({windowMs:60000,limit:180,standardHeaders:true,legacyHeaders:false,skip:req=>!req.path.startsWith(publicChessTransport.prefix)||forwardedPublicChess(req)}));
-  app.post(publicChessTransport.prefix+'/join',rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,skip:forwardedPublicChess}));
+  // A classroom shares an egress address. Network admission bounds abuse, while
+  // the authenticated learning middleware below budgets each actual participant.
+  const skipPublicBudget=req=>!req.path.startsWith(publicChessTransport.prefix)||forwardedPublicChess(req);
+  app.use(rateLimit({windowMs:60000,limit:6000,standardHeaders:true,legacyHeaders:false,handler:learningRateHandler,skip:skipPublicBudget}));
+  app.use(rateLimit({windowMs:60000,limit:180,skipSuccessfulRequests:true,standardHeaders:true,legacyHeaders:false,handler:learningRateHandler,skip:skipPublicBudget}));
+  app.post(publicChessTransport.prefix+'/join',rateLimit({windowMs:60000,limit:60,standardHeaders:true,legacyHeaders:false,handler:learningRateHandler,skip:forwardedPublicChess}));
   app.use(wrap((req,res,next)=>{
     let normalized;try{normalized=require('node:path').posix.normalize(decodeURIComponent(req.path).replace(/\\/g,'/'));}catch{return next();}
     const applies=normalized.startsWith(publicChessTransport.page)||normalized.startsWith(publicChessTransport.prefix);
@@ -242,7 +249,8 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   const requireAdministrator=(req,res,next)=>hasCapability(req.learner,"*")?next():res.status(403).json({ok:false,error:"Administrator access required."});
   // This bearer-only data plane never authenticates a native cookie. Rewrite
   // only the explicit learner allowlist into the existing grading/report handlers.
-  app.use(rateLimit({windowMs:60000,limit:600,standardHeaders:true,legacyHeaders:false,skip:req=>!req.path.startsWith(api+'/direct/')}),(req,res,next)=>{
+  app.use(rateLimit({windowMs:60000,limit:6000,standardHeaders:true,legacyHeaders:false,handler:learningRateHandler,skip:req=>!req.path.startsWith(api+'/direct/')}));
+  app.use(rateLimit({windowMs:60000,limit:600,skipSuccessfulRequests:true,standardHeaders:true,legacyHeaders:false,handler:learningRateHandler,skip:req=>!req.path.startsWith(api+'/direct/')}),(req,res,next)=>{
     if(!req.path.startsWith(api+'/direct/'))return next();
     const transport=require('./learning-direct');transport.cors(res);
     const target=transport.route(req.method==='OPTIONS'?req.get('Access-Control-Request-Method'):req.method,req.path);
@@ -302,7 +310,7 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
     const activity=learning.activity(result.user,req.params.id);
     res.redirect(303,activity.template_id==='scorm-connector-v1'?'/learn/connect/?authenticated=1':'/learn/?lms=1&activity='+encodeURIComponent(req.params.id));
   }));
-  app.use(api,requireLearning,rateLimit({windowMs:60000,limit:180,keyGenerator:req=>req.learner.id,standardHeaders:true,legacyHeaders:false}),(req,res,next)=>{
+  app.use(api,requireLearning,rateLimit({windowMs:60000,limit:180,keyGenerator:req=>req.learner.id,standardHeaders:true,legacyHeaders:false,handler:learningRateHandler}),(req,res,next)=>{
     if(["POST","PUT","PATCH","DELETE"].includes(req.method)){
       if(freezeRequested())return res.status(423).json({ok:false,error:"Backup in progress; try again shortly."});
       if(req.get("x-roomgoblin-learning")!=="1")return res.status(403).json({ok:false,error:"Learning request header required."});
@@ -363,13 +371,14 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
     const eventPrefix=api+(teacher?'/teacher/classes/:id':'/activities/:id')+'/chess/events';
     const eventGuard=teacher?[requireTeacher]:[];
     const eventActivity=req=>teacher?chess.teacherActivity(req.learner,req.params.id):req.params.id;
-    app.get(eventPrefix,...eventGuard,wrap((req,res)=>res.json({ok:true,...chessEvents.list(req.learner,eventActivity(req),{teacher})})));
+    app.get(eventPrefix,...eventGuard,wrap((req,res)=>res.json({ok:true,...chessEvents.list(req.learner,eventActivity(req),{...req.query,teacher})})));
     if(teacher)app.post(eventPrefix,requireTeacher,wrap((req,res)=>res.json({ok:true,...chessEvents.create(req.learner,eventActivity(req),req.body,{teacher:true})})));
-    for(const action of (teacher?['join','withdraw','next','end']:['join','withdraw']))app.post(eventPrefix+'/:eventId/'+action,...eventGuard,wrap((req,res)=>res.json({ok:true,...chessEvents[action](req.learner,eventActivity(req),req.params.eventId,req.body,{teacher})})));
+    for(const action of (teacher?['join','withdraw','next','end','remove']:['join','withdraw']))app.post(eventPrefix+'/:eventId/'+action,...eventGuard,wrap((req,res)=>res.json({ok:true,...chessEvents[action](req.learner,eventActivity(req),req.params.eventId,req.body,{teacher})})));
     const prefix=api+(teacher?'/teacher/classes/:id':'/activities/:id')+'/chess/review';
     const middleware=teacher?[requireTeacher]:[];
     const scope=req=>teacher?chess.teacherActivity(req.learner,req.params.id):req.params.id;
     app.get(prefix+'/history',...middleware,wrap((req,res)=>res.json({ok:true,...chessReview.history(req.learner,scope(req),{...req.query,teacher})})));
+    app.get(prefix+'/stats',...middleware,wrap((req,res)=>res.json({ok:true,...chessInsights.stats(req.learner,scope(req),{...req.query,teacher})})));
     for(const action of ['replay','pgn'])app.get(prefix+'/matches/:matchId/'+action,...middleware,wrap((req,res)=>res.json({ok:true,...chessReview[action](req.learner,scope(req),req.params.matchId,{...req.query,teacher})})));
     const reviewInput=(req,fields)=>{if(!req.body||typeof req.body!=='object'||Array.isArray(req.body)||Object.keys(req.body).length!==fields.length||fields.some(k=>!Object.hasOwn(req.body,k)))fail(400,'Use only the documented review request fields.');};
     for(const action of ['analyze','retry'])app.post(prefix+'/matches/:matchId/'+action,...middleware,wrap(async(req,res)=>{reviewInput(req,['ply']);res.json({ok:true,...await chessReview[action](req.learner,scope(req),req.params.matchId,{ply:req.body.ply,teacher})});}));
@@ -381,9 +390,14 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
     app.post(api+'/activities/:id/chess/training/sessions/:sessionId/'+action,wrap((req,res)=>res.json({ok:true,...training[action](req.learner,req.params.id,req.params.sessionId,req.body)})));
     app.post(api+'/teacher/classes/:id/chess/training/sessions/:sessionId/'+action,requireTeacher,wrap((req,res)=>res.json({ok:true,...training[action](req.learner,chess.teacherActivity(req.learner,req.params.id),req.params.sessionId,req.body,{teacher:true})})));
   }
-  app.get(api+'/teacher/chess/leaderboard',requireTeacher,wrap((req,res)=>res.json({ok:true,...chess.leaderboard(req.learner,null,{teacher:true})})));
+  app.get(api+'/teacher/chess/leaderboard',requireTeacher,wrap((req,res)=>res.json({ok:true,...chess.leaderboard(req.learner,null,{...req.query,teacher:true})})));
   app.get(api+'/teacher/chess',requireTeacher,wrap((req,res)=>{const matches=chess.teacherList(req.learner),totals=chess.teacherTotals(req.learner);res.json({ok:true,matches,connected:chess.connected(req.learner),totals,history:{limit:100,returned:matches.filter(m=>m.status==='finished').length,total:totals.finished}});}));
   app.post(api+'/teacher/classes/:id/chess/matches/:matchId/cancel-queue',requireTeacher,wrap((req,res)=>res.json({ok:true,match:chess.cancelQueue(req.learner,req.params.id,req.params.matchId,req.body)})));
+  app.post(api+'/teacher/classes/:id/chess/matches/:matchId/archive-unavailable',requireTeacher,wrap((req,res)=>res.json({ok:true,match:chess.archiveUnavailable(req.learner,req.params.id,req.params.matchId,req.body)})));
+  app.post(api+'/teacher/classes/:id/chess/matches/:matchId/transform',requireTeacher,wrap((req,res)=>res.json({ok:true,match:chess.transform(req.learner,req.params.id,req.params.matchId,req.body)})));
+  app.post(api+'/teacher/classes/:id/chess/matches/:matchId/close',requireTeacher,wrap((req,res)=>res.json({ok:true,match:chessLifecycle.close(req.learner,req.params.id,req.params.matchId,req.body)})));
+  app.get(api+'/teacher/classes/:id/chess/lifecycle',requireTeacher,wrap((req,res)=>res.json({ok:true,policy:chessLifecycle.get(req.learner,req.params.id)})));
+  app.put(api+'/teacher/classes/:id/chess/lifecycle',requireTeacher,wrap((req,res)=>res.json({ok:true,policy:chessLifecycle.save(req.learner,req.params.id,req.body)})));
   app.post(api+'/teacher/classes/:id/chess',requireTeacher,wrap(async(req,res)=>{
     const activityId=chess.teacherActivity(req.learner,req.params.id);
     res.json({ok:true,match:await chess.create(req.learner,activityId,{teacher:true,humanColor:req.body?.humanColor||'white',personality:req.body?.personality||'dynamic',mode:req.body?.mode||'multiplayer',difficulty:req.body?.difficulty,timeControl:req.body?.timeControl||'none',requestId:req.body?.requestId??null})});
@@ -408,8 +422,12 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   app.post(api+'/activities/:id/chess/matches/:matchId/draw',wrap((req,res)=>res.json({ok:true,match:chess.draw(req.learner,req.params.id,req.params.matchId,req.body)})));
   app.post(api+'/teacher/classes/:id/chess/matches/:matchId/hint',requireTeacher,wrap((req,res)=>{const activityId=chess.teacherActivity(req.learner,req.params.id,req.params.matchId);res.json({ok:true,...chess.hint(req.learner,activityId,req.params.matchId,req.body,{teacher:true})});}));
   app.post(api+'/activities/:id/chess/matches/:matchId/hint',wrap((req,res)=>res.json({ok:true,...chess.hint(req.learner,req.params.id,req.params.matchId,req.body)})));
+  app.post(api+'/teacher/classes/:id/chess/matches/:matchId/coach-move',requireTeacher,wrap(async(req,res)=>{const activityId=chess.teacherActivity(req.learner,req.params.id,req.params.matchId);res.json({ok:true,...await teachingCoach.review(req.learner,activityId,req.params.matchId,req.body,{teacher:true})});}));
+  app.post(api+'/activities/:id/chess/matches/:matchId/coach-move',wrap(async(req,res)=>res.json({ok:true,...await teachingCoach.review(req.learner,req.params.id,req.params.matchId,req.body)})));
+  app.post(api+'/teacher/classes/:id/chess/matches/:matchId/continue-computer',requireTeacher,wrap(async(req,res)=>{const activityId=chess.teacherActivity(req.learner,req.params.id,req.params.matchId);res.json({ok:true,match:await chess.continueComputer(req.learner,activityId,req.params.matchId,req.body,{teacher:true})});}));
+  app.post(api+'/activities/:id/chess/matches/:matchId/continue-computer',wrap(async(req,res)=>res.json({ok:true,match:await chess.continueComputer(req.learner,req.params.id,req.params.matchId,req.body)})));
   // SCORM authentication still uses each package's own scoped bearer.
-  app.get(api+'/activities/:id/chess/leaderboard',wrap((req,res)=>res.json({ok:true,...chess.leaderboard(req.learner,req.params.id)})));
+  app.get(api+'/activities/:id/chess/leaderboard',wrap((req,res)=>res.json({ok:true,...chess.leaderboard(req.learner,req.params.id,{...req.query,teacher:false})})));
   app.get(api+'/activities/:id/chess',wrap((req,res)=>res.json({ok:true,userId:req.learner.id,validatedMoves:chess.progress(req.learner,req.params.id),matches:chess.list(req.learner,req.params.id)})));
   app.post(api+'/activities/:id/chess/heartbeat',wrap((req,res)=>res.json({ok:true,...chess.heartbeat(req.learner,req.params.id)})));
   app.post(api+'/activities/:id/chess',wrap(async(req,res)=>res.json({ok:true,match:await chess.create(req.learner,req.params.id,{humanColor:req.body?.humanColor||'white',personality:req.body?.personality||'dynamic',mode:req.body?.mode||'multiplayer',difficulty:req.body?.difficulty,timeControl:req.body?.timeControl||'none',requestId:req.body?.requestId??null})})));

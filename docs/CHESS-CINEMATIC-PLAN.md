@@ -10,7 +10,7 @@ leaderboard results, gateway authorization, or room/display controls.
 `public/learn/chess/cinematic/view.mjs` exports `ChessCinema`:
 
 ```js
-const cinema = new ChessCinema(container, { onSquare, onFailure });
+const cinema = new ChessCinema(container, { onSquare, onDrag, onCameraChange, onFailure });
 cinema.update(match, {
   orientation: 'white', effects: true, selected: 'e2',
   targets: ['e3', 'e4'], disabled: false
@@ -30,7 +30,18 @@ degrees; elevation is bounded to 25..88 degrees and zoom to 0.7..1.6.
 ```js
 cinema.setCameraView({ preset: 'overhead' });
 cinema.setCameraView({ orbit: 35, tilt: 65, zoom: 1.1 });
+cinema.setQuality('auto'); // auto, low, medium or high
 ```
+
+Pointer/touch piece dragging calls `onDrag(from, to)` only after release; the
+controller still owns legality and submission. Cancellation, blur and newer
+confirmed state restore the authoritative piece position. Right-button or Alt
+dragging orbits/tilts the camera, and the wheel zooms. `onCameraChange` lets the
+controller retain presentation preferences without storing game identity.
+
+Graphics tiers bound pixel ratio and shadows. Auto begins at Medium and drops
+to Low after repeated slow animation frames; it is not a promised frame rate.
+Unchanged settled figures and selection geometry are reused between updates.
 
 `camera.mjs` fits the board border and tall pieces to the current viewport at
 zoom 1, without wasting space fitting the decorative columns. Deliberate zoom-in

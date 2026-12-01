@@ -1,9 +1,7 @@
 # Optional public chess access
 
 Administrators can enable name-only access from **Public chess access** in the
-Chess Control Center. The `/learn/chess-public` page uses the configured isolated learner hostname
-when available (otherwise the current origin) and is separate from
-SCORM enrollment. This is an opt-in route, disabled by default. Other teachers
+Chess Control Center. The `/learn/chess-public` page uses the Control Center’s current hostname and is separate from SCORM enrollment. This is an opt-in route, disabled by default. Other teachers
 receive no configuration or participant roster authority.
 
 The Control Center links to `/learn/chess-public` on its own current hostname,
@@ -50,3 +48,17 @@ facade, which derives its activity from the bearer and forwards only allowed che
 operations. Native cookies and direct SCORM tokens never substitute for it.
 Registration is bounded globally and per connection address. Unknown routes,
 teacher assets, encoded paths and generic learning operations remain denied.
+
+## Admission and capacity visibility
+
+The service permits at most 120 new public connections per minute globally,
+including registrations arriving from different network addresses. This supports
+normal classroom start bursts while bounding account creation. Transport admission
+also has its own shared-network and authenticated-participant limits; valid names
+never become authorization or a reusable identity lookup.
+
+The private administrator configuration includes `capacity`: limit (5000), total,
+active, revoked, remaining, and near-limit (90 percent) counts. Revoked rows retain
+saved games and still count toward capacity. These counts are never exposed by the
+anonymous config endpoint. There is no automatic deletion or name-based merging;
+future retention policy must preserve active games and explicit recovery needs.

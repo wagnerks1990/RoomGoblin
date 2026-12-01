@@ -5,6 +5,20 @@
 
 ## Unreleased
 
+- Add optional pre-move practice coaching with an original avatar and local voice,
+  private move-quality statistics, teacher Piece Magic with competitive results,
+  manual draw closure, opt-in idle-game policies and configurable computer
+  continuations that preserve the original multiplayer game.
+- Fix shared-school chess request admission, cached-page restoration, board
+  disposal, event management exhaustion and zero-move PGN results. Add audited
+  no-result archival for permanently revoked seats, bounded fair engine waiting,
+  cached date-filtered standings with personal rank, and compatible visible
+  SCORM heartbeat reporting.
+- Add multi-step teaching exercises and spaced-recall safeguards, clearer
+  navigation and saved-game controls, presentation preferences, SCORM resizing,
+  3D dragging/camera gestures, graphics quality choices and grounded pawn contact.
+  Preserve private identities, game history, grades and gateway restrictions.
+
 - Add opt-in `/learn/chess-public` for testing deployed chess without re-uploading
   SCORM. First/last names are recorded privately with a separate browser bearer;
   shared game components, saved games and reduced public names remain isolated

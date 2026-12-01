@@ -36,3 +36,9 @@ test('direct participant revocation and original assignment scope protect privat
  const f=await setup();try{f.learning.platform.configure(f.admin,f.id,{points:20});const key=f.learning.direct.issue(f.admin,f.id),user=f.learning.direct.enroll(f.id,key,{participantToken:crypto.randomBytes(32).toString('hex'),reportedId:'puzzle-direct',name:'Synthetic Puzzles'});const run=f.start('survival',user),other=f.learning.createActivity(f.admin,f.classId,{title:'Other',templateId:'scorm-connector-v1'});assert.throws(()=>f.puzzles.catalogue(user,other),{status:401});f.store.db.prepare('UPDATE learning_direct_participants SET revoked=1 WHERE user_id=?').run(user.id);assert.throws(()=>f.puzzles.catalogue(user,f.id),{status:401});assert.throws(()=>f.puzzles.stop(user,f.id,run.id,request(run.revision)),{status:401});
  }finally{await f.close();}
 });
+
+
+test('survival persists varied authored objectives with a consistent warmup and no exposed answers',async()=>{
+ const f=await setup();try{const sequences=[];for(let i=0;i<3;i++){const run=f.start('survival');const row=f.store.db.prepare('SELECT sequence_json FROM learning_chess_puzzle_runs WHERE id=?').get(run.id),sequence=JSON.parse(row.sequence_json);assert.equal(sequence[0].id,'pawn-step');assert.equal(sequence.length,18);assert.equal(new Set(sequence.map(x=>x.id)).size,18);assert.equal(JSON.stringify(run).includes('example'),false);assert.equal(f.start('survival').id,run.id);assert.equal(f.store.db.prepare('SELECT sequence_json FROM learning_chess_puzzle_runs WHERE id=?').get(run.id).sequence_json,row.sequence_json);sequences.push(sequence.map(x=>x.id).join(','));f.puzzles.stop(f.a,f.id,run.id,request(run.revision));}const {survivalSequence}=require('../src/learning-chess-puzzle-runs');assert.notDeepEqual(survivalSequence(()=>0).map(x=>x.id),survivalSequence(n=>n-1).map(x=>x.id));
+ }finally{await f.close();}
+});

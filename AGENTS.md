@@ -1,3 +1,17 @@
+## Chess review follow-up
+
+Read `docs/CHESS-REVIEW-IMPROVEMENTS.md`. Keep authenticated per-player budgets
+separate from shared-school network admission. Old SCORM heartbeats must remain
+compatible. Archival is explicit, audited and no-result, only for permanently
+revoked seats; offline games remain saved unless the teacher explicitly enables
+the bounded policy in `docs/CHESS-GAME-LIFECYCLE.md`. Teacher piece transformations
+retain competitive results by explicit operator choice; preserve internal position
+segments, legal-move validation and teacher-only access. Computer continuations
+must preserve the original multiplayer game and exclude inherited moves from new
+participation credit. Engine waiting work retains
+the two-search bound and shutdown drain. Leaderboard caches must project fresh
+names and class authorization. Presentation preferences never contain identities.
+
 ## Public chess browser testing
 
 Read `docs/CHESS-PUBLIC.md`. Public chess is explicitly administrator-enabled and

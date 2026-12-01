@@ -2,10 +2,15 @@
 
 ## Deployed baseline
 
-PR #407 (9860a9d) delivered adaptive/fixed engines, six guided drills, coordinate
-practice, adjustable 3D cameras, computer-pair animation and single premoves.
-The next source changes below are not deployed until their release checks and
-native appliance verification are recorded.
+PRs #408 and #411 were merged and deployed at `cf0e082` on 1 December 2026.
+The exact Hub and maintenance revisions, backup checksum, database integrity,
+75 saved game-history prefixes and participant identities were verified. Public
+chess was enabled on the same hostname as the authenticated Control Center.
+This deployment evidence does not certify a new live Schoology attempt.
+
+The subsequent review improvements are tracked in
+[the follow-up implementation and acceptance record](CHESS-REVIEW-IMPROVEMENTS.md).
+They require their own checked release; do not infer deployment from source changes.
 
 ## Roadmap implementation in this branch
 
@@ -13,7 +18,8 @@ native appliance verification are recorded.
 - Finished-only engine explanations, saved batched evaluation evidence, accessible
   graphs, notable moments, isolated legal retries and explained practice suggestions.
 - White or Black computer play with preserved legacy owners, moves, clocks and grades.
-- Thirty-two original drills, search/topic/level filters, per-concept practice
+- Thirty-eight original drills, including six additional multi-step sequences,
+  search/topic/level filters, per-concept practice
   evidence, spaced review, a branching opening exercise, daily suggestions and
   teacher-assigned sequences with private assistance-aware reports.
 - Teacher-authored validated positions, private saved student branches/notes and
