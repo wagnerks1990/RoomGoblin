@@ -43,6 +43,7 @@ shutil.copy2(adapter/'kart-client.js', source/'kart-client.js')
 (source/'kart-config.js').write_text('window.ROOMGOBLIN_KART=null;\n', encoding='utf8')
 shutil.copy2(adapter/'game-host.html', source/'index.html')
 shutil.copy2(adapter/'game-host.js', source/'app.js')
+shutil.copy2(adapter/'game-host.css', source/'style.css')
 for name in ['questions.js', 'assessment-guard.js']:
     (source/name).unlink(missing_ok=True)
 # A distinct activity identity prevents overwriting the completed CFU attempt.
@@ -51,6 +52,7 @@ ET.register_namespace('', 'http://www.imsproject.org/xsd/imscp_rootv1p1p2')
 ET.register_namespace('adlcp', 'http://www.adlnet.org/xsd/adlcp_rootv1p2')
 tree = ET.parse(manifest)
 tree.getroot().set('identifier', 'RG-MK64-MULTIPLAYER-1')
+tree.getroot().set('version', '2.0')
 for title in tree.findall('.//{http://www.imsproject.org/xsd/imscp_rootv1p1p2}title'):
     title.text = 'Mario Kart 64 RoomGoblin multiplayer — ungraded'
 resource = tree.find('.//{http://www.imsproject.org/xsd/imscp_rootv1p1p2}resource')
@@ -60,7 +62,7 @@ for p in sorted(source.rglob('*')):
     if p.is_file() and p != manifest:
         ET.SubElement(resource, '{http://www.imsproject.org/xsd/imscp_rootv1p1p2}file', href=p.relative_to(source).as_posix())
 tree.write(manifest, encoding='utf-8', xml_declaration=True)
-package = out/'Mario-Kart-64-Multiplayer-SCORM12-Template-v1.zip'
+package = out/'Mario-Kart-64-Multiplayer-SCORM12-Template-v2.zip'
 with zipfile.ZipFile(package, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
     for p in source.rglob('*'):
         if p.is_file():

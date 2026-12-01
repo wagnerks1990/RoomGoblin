@@ -5,6 +5,9 @@ Chess reliability and classroom-scale follow-up: see [implementation and accepta
 For standalone Mario Kart 64, read [Mario Kart multiplayer](MARIO-KART-MULTIPLAYER.md).
 Preserve four-player VS limits, private assignment bearers, queues, gateway isolation
 and no grades/questions. Finishes are client reports; assets stay outside Git.
+The `/learn/mariokart` race desk also uses session-bound teacher play/watch tickets.
+Spectators are read-only and never occupy seats. Preserve teacher queue bench
+semantics and opt-in reduced leaderboards on the existing student origin.
 
 For Chess Arena behavior and remaining LMS acceptance, read [Chess Arena](CHESS-ARENA.md).
 Keep server-owned legal moves/results, account-based global multiplayer standings,
