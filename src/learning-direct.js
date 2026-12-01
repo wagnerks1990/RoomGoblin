@@ -5,6 +5,8 @@ const uuid='[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const directPath=new RegExp(`^/api/v1/learning/direct/(?:activities/(${uuid})(?:/(posts(?:/${uuid}(?:/history)?)?|submit|receipt|enroll|preview))?|platform/activities/(${uuid})/(state|events|presence))$`);
 function route(method,path){
+ const kart=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/kart/events$').exec(path);
+ if(kart)return ['GET','POST'].includes(method)?{id:kart[1],part:'kart'}:null;
  const placement=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/chess/placement(?:/(start|'+uuid+'/(?:attempt|hint|skip)))?$').exec(path);
  if(placement)return (placement[2]?method==='POST':method==='GET')?{id:placement[1],part:'chess'}:null;
  const puzzle=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/chess/puzzle-runs(?:/(start|'+uuid+'/(?:attempt|hint|stop)))?$').exec(path);
