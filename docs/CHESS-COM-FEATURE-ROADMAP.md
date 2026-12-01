@@ -1,6 +1,6 @@
 # Chess feature research and RoomGoblin roadmap
 
-Reviewed **20 November 2026**. This is a public-documentation inventory and an
+Reviewed **1 December 2026**. This is a public-documentation inventory and an
 implementation proposal, not a claim that the proposed features already exist.
 It covers the major publicly documented Chess.com product areas relevant to this
 school chess game. It is not an exhaustive inventory of every experiment, paid
@@ -12,6 +12,72 @@ Use product capabilities as research, with original RoomGoblin implementation,
 copy, lesson content and artwork. This work does not license copying Chess.com
 courses, puzzle collections, bot characters, coaching text or proprietary scores.
 Do not make the school application depend on Chess.com accounts or network calls.
+
+## December feature-gap review
+
+This refresh checks official public help and product updates, not every paid,
+private, experimental or mobile screen. The older proposal below is retained as
+design context; this matrix supersedes its implementation status. “Implemented”
+means present in the development checkout, not independently accepted in the live
+Schoology package. Consult CHESS-ROADMAP-STATUS for release evidence.
+
+| Publicly documented capability | RoomGoblin status / next buildable increment | Acceptance boundary |
+|---|---|---|
+| Game Review: evaluation graph, move labels, retry, coach explanations | Saved finished-game graph/retry already implemented. This change adds private blunder, mistake, inaccuracy and narrow missed-mate counts. | Display analysis coverage; never infer clean play from missing analysis or publish weaknesses globally. |
+| Coach avatar, optional audio, board arrows, playback settings | Original pre-move practice coach/avatar, local opt-in speech and reconsider/commit flow are implemented. Progressive lesson hints remain separate. | No advice in active multiplayer; hidden avatar must not remove text. Speech opt-in, bundled art, no copied characters. |
+| Advanced Stats: period, color and skill breakdowns | Existing result standings are separate from new private move statistics. Next: color/time-control filters and carefully calibrated phase trends. | Version labels and adequate sample sizes; no measured Elo or proprietary Accuracy claims. |
+| Lesson paths and lesson library | Original 38-drill curriculum, multi-move lessons, placement and spaced review implemented. Next: broader original endgames and transfer tasks. | Independent attempts on different days; assistance visible, no grade inflation. |
+| Rated puzzles, themes, Rush and Battle | Original drills, survival runs and themed practice implemented. Next: expand validated original corpus and optional timed runs. | Puzzle rating would require separate calibration; no copying commercial puzzle collections. Battle needs explicit invite and separate results. |
+| Game Collections: private/shared/editor permissions | Private bounded studies and teacher authoring implemented. Next: explicit class sharing and collaborative study revision handling. | Separate viewer/editor capability, no public student game publication by default. |
+| Explorer: master database and personal opening outcomes | Opening rehearsal implemented; large game database is absent. Build own finished-game opening explorer first. | Rights-reviewed source corpus and bounded indexing before master database; no live multiplayer hints. |
+| Classroom: shared board, positions, imports and participant controls | Teacher monitoring, lessons, studies, explicit demonstration following and expiring one-move learner control exist. Teacher Piece Magic changes authorized live positions. | Explicit teacher session, authorized class, independent learner branches and bounded PGN/FEN imports. |
+| Live/daily play, clocks, multiple premoves | Authoritative multiplayer, clocks, resume and premove exist. Next: evaluate bounded multiple premoves and clear per-game queue state. | Revalidate every queued move and revision; disconnect never implies forfeit. |
+| Clubs, events and community | Class events and challenges exist; external social feeds, chat and clubs are intentionally absent. | Moderation, consent, retention and school policy are prerequisites, not automatic roadmap scope. |
+| Broadcast Board and watch features | Dynamic public standings and teacher monitoring exist; shared event analysis is absent. | Keep live participant analysis private/disabled; delay spectator analysis until game finish. |
+| Bot personalities and beginner coaching | Fixed strengths, original personalities and bounded adaptive selection implemented. | Explain outcome adaptation; no online neural training or claimed grandmaster certification. |
+| Daily reminders, streaks, sportsmanship nudges | Saved games and progress exist; notification delivery is absent. | Teacher-controlled opt-in and quiet hours; do not punish students for LMS/network interruptions. |
+| Themes, 3D, animation and accessibility | Original fantasy arena and camera controls exist. Continue keyboard, touch, contrast and reduced-motion testing. | Engine/rules independent of render mode; 2D fallback and bundled Schoology assets. |
+| Variants and platform integrations | Standard legal moves with an explicit teacher piece-transformation gimmick; standalone variants, external identity and social profile integrations deferred. | Separate rules/state schema and security review; no widening learner gateway. |
+
+Sources checked for the matrix:
+
+- [Game Review](https://support.chess.com/en/articles/8584089-how-does-game-review-work)
+  documents coach, graph, retry and presentation settings.
+- [Move classifications](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-etc)
+  use rating-aware expected outcomes; RoomGoblin's educational thresholds are different.
+- [Stats](https://support.chess.com/en/articles/8705902-what-does-my-stats-page-show)
+  documents time-control, color and Advanced Stats views.
+  [Insights retirement](https://support.chess.com/en/articles/8708925-what-is-insights-on-chess-com)
+  supersedes the older standalone Insights reference below.
+- [Lessons](https://support.chess.com/en/articles/8609703-how-do-lessons-work-on-chess-com),
+  [Puzzles](https://support.chess.com/en/articles/8608686-how-do-puzzles-work-on-chess-com),
+  [Collections](https://support.chess.com/en/articles/13557248-how-do-i-use-game-collections),
+  [Explorer](https://support.chess.com/en/articles/8615183-what-is-the-game-explorer)
+  and [Classroom](https://support.chess.com/en/articles/8708915-how-do-i-use-classroom-on-chess-com)
+  establish the learning, study and collaboration categories.
+- [Product updates](https://www.chess.com/blog/Product/whats-new-on-chess-com)
+  describe staged releases including multiple premoves, Broadcast Board,
+  activity feed, Daily reminders, skills and sportsmanship reminders. Availability
+  varies by platform; a release note is not hands-on parity verification.
+
+### Private educational move statistics contract
+
+`GET .../chess/review/stats` reads current-engine evidence from at most 64 finished
+games and 512 saved positions in the caller's original assignment. It never starts
+engine work. Learner requests cannot select another participant. Teacher selection
+requires fresh teacher authority plus target membership in that assignment's class;
+revoked direct/public connections remain denied. Computer human-black ownership
+stays `white_id`; solo both-side observations are separate from personal counts.
+
+`roomgoblin-review-stats-v1` uses depth at least eight on both searches and paired
+centipawn scores: inaccuracy 40–79, mistake 80–199, blunder 200 or more. These are
+exclusive educational bins, not Chess.com's formula. Mate scores are counted
+separately, never converted into centipawns. A miss means only a saved depth-qualified
+mate-in-one candidate independently replayed and verified legal/checkmate when the
+played move did not mate. Longer tactical wins and generic fork patterns are not
+counted as proven misses. Missing, shallow and unclassified evidence stays visible.
+The response includes bounded-window coverage and separate multiplayer/computer/solo
+counts; these private weaknesses never enter the global standings or gradebook.
 
 ## Recommended order
 
@@ -167,8 +233,8 @@ headers to make them work. Do not copy proprietary accuracy or brilliant-move fo
 [Chess.com Classroom](https://support.chess.com/en/articles/8708915-how-do-i-use-classroom-on-chess-com)
 documents shared analysis boards, loading positions/games, participant move-control
 permissions, coach-only analysis visibility and communication controls.
-[Insights](https://support.chess.com/en/articles/8708925-what-is-insights-on-chess-com)
-documents result breakdowns, phase/opening performance and tactical patterns.
+[Stats](https://support.chess.com/en/articles/8705902-what-does-my-stats-page-show)
+documents performance breakdowns; the former standalone Insights feature is being retired.
 RoomGoblin should adapt these to school permission boundaries rather than public
 profile defaults.
 

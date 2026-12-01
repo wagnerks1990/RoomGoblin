@@ -57,7 +57,8 @@ test('rule projection cache follows exact moves while clock and draw revisions r
   f.store.db.prepare('UPDATE learning_chess_matches SET revision=revision+1,draw_offer=? WHERE id=?').run(f.a.id,m.id);row=c.row(m.id);assert.equal(c.position(row),before);
   f.learning.enroll(f.admin,f.classId,{userId:f.a.id,alias:'Updated Synthetic Name'});assert.equal(c.render(row,f.admin).white.name,'Updated Synthetic Name','names and class authorization are always projected fresh');
   f.store.db.prepare('UPDATE learning_chess_matches SET moves_json=? WHERE id=?').run('["e2e4"]',m.id);const after=c.position(c.row(m.id));assert.notEqual(after,before);assert.equal(after.state.t,-1);
-  assert.deepEqual(Object.keys(after).sort(),['claims','moves','plies','state']);
+  assert.deepEqual(Object.keys(after).sort(),['claims','editKey','moves','plies','sanMoves','state']);
+  assert.deepEqual(after.sanMoves,['e4']);assert.equal(after.editKey,'[]');
  }finally{await f.close();}
 });
 test('rule projection cache bounds both entry count and total retained move text',async()=>{

@@ -15,7 +15,7 @@
  class Board{
   constructor(root,{onMove,topPlayer,bottomPlayer,status,promotion,onViewChange}={}){
    Object.assign(this,{root,onMove,topPlayer,bottomPlayer,status,promotion,onViewChange});
-   this.alive=true;this.epoch=0;this.cinematicMode=false;this.battleCamera=false;this.fastAnimations=false;this.clockReceived=0;this.clockSource=null;
+   this.alive=true;this.listeners=new AbortController();const listen=(type,handler)=>root.addEventListener(type,handler,{signal:this.listeners.signal});this.epoch=0;this.cinematicMode=false;this.battleCamera=false;this.fastAnimations=false;this.clockReceived=0;this.clockSource=null;
    this.view='auto';this.selected='';this.cells=new Map();this.moves=new Set();this.effects=true;this.sound=false;this.timers=new Set();
    root.classList.add('rg-chess-board');root.setAttribute('role','group');root.setAttribute('aria-label','Interactive chessboard');
    root.replaceChildren();
@@ -25,14 +25,14 @@
     const label=document.createElement('span');label.className='coordinate';label.setAttribute('aria-hidden','true');cell.append(label);
     this.cells.set(square,cell);root.append(cell);
    }
-   root.addEventListener('click',e=>{const square=e.target.closest('[data-square]')?.dataset.square;if(square&&!this.suppressClick)this.choose(square);});
-   root.addEventListener('pointerdown',e=>this.down(e));
-   root.addEventListener('pointermove',e=>this.drag(e));
-   root.addEventListener('pointerup',e=>this.up(e));
-   root.addEventListener('pointercancel',()=>this.cancelDrag());
-   root.addEventListener('lostpointercapture',e=>{if(e.target===root)this.cancelDrag();});
-   root.addEventListener('focusin',e=>{const square=e.target.closest('[data-square]')?.dataset.square;if(square){this.focusSquare=square;for(const [id,cell]of this.cells)cell.tabIndex=id===square?0:-1;}});
-   root.addEventListener('keydown',e=>{
+   listen('click',e=>{const square=e.target.closest('[data-square]')?.dataset.square;if(square&&!this.suppressClick)this.choose(square);});
+   listen('pointerdown',e=>this.down(e));
+   listen('pointermove',e=>this.drag(e));
+   listen('pointerup',e=>this.up(e));
+   listen('pointercancel',()=>this.cancelDrag());
+   listen('lostpointercapture',e=>{if(e.target===root)this.cancelDrag();});
+   listen('focusin',e=>{const square=e.target.closest('[data-square]')?.dataset.square;if(square){this.focusSquare=square;for(const [id,cell]of this.cells)cell.tabIndex=id===square?0:-1;}});
+   listen('keydown',e=>{
     if(e.key==='Escape'){this.cancelPremove('Premove cancelled.');this.selected='';this.paintSelection();this.cancelDrag();return;}
     const cells=[...root.children],index=cells.indexOf(e.target.closest('[data-square]'));if(index<0)return;
     const row=Math.floor(index/8),col=index%8;let next=index;
@@ -50,6 +50,7 @@
   resetView(){this.view='auto';if(this.match)this.update(this.match,this.options);}
   setCinemaOptions({battleCamera=this.battleCamera,fast=this.fastAnimations}={}){this.battleCamera=!!battleCamera;this.fastAnimations=!!fast;this.paintCinema();}
   setTheme(theme){if(!['stone','moonlit','bronze'].includes(theme))return false;this.theme=theme;this.root.dataset.theme=theme;this.cinema?.setTheme(theme);return true;}
+   setQuality(mode){if(!['auto','low','medium','high'].includes(mode))return false;this.quality=mode;this.cinema?.setQuality(mode);return true;}
   getCameraView(){return {...(this.cameraView||{preset:'angled',orbit:0,tilt:58,zoom:1})};}
   setCameraView(patch={}){
    const presets={angled:58,overhead:88,player:38};let view=this.getCameraView();
@@ -73,7 +74,7 @@
   update(match,options={}){
    if(!this.alive||!this.cells.size)return;
    const previous=this.match,newGame=previous?.id!==match.id,changed=newGame||previous?.revision!==match.revision;
-   this.animatePresentation=!options.reconnecting&&!this.options?.reconnecting;
+   const replaced=!newGame&&previous.fen!==match.fen&&JSON.stringify(previous.moves)===JSON.stringify(match.moves),positionChanged=!newGame&&(previous.positionVersion||0)!==(match.positionVersion||0);this.animatePresentation=!replaced&&!positionChanged&&!options.reconnecting&&!this.options?.reconnecting;if(replaced||positionChanged)this.cancelPremove('Premove cancelled after the board changed.');
    if(changed){this.cancelDrag();this.selected='';}if(newGame)this.view='auto';
    this.match=match;this.options=options;if(this.clockSource!==match.clocks){this.clockSource=match.clocks;this.clockReceived=performance.now();}this.position=pieces(match.fen);this.moves=new Set(match.legalMoves||[]);
    this.canMove=!!match.myColor&&match.status==='active'&&(match.mode==='solo'||match.turn===match.myColor)&&!options.disabled&&!this.pending;
@@ -95,13 +96,13 @@
     cell.classList.toggle('checked-king',!!match.inCheck&&piece===(match.turn==='white'?'K':'k'));
     pieceNode.textContent=piece==='.'?'':glyph[piece.toLowerCase()];pieceNode.dataset.color=color(piece)||'';
     cell.dataset.piece=piece;cell.setAttribute('aria-label',square+' '+(piece==='.'?'empty':color(piece)+' '+({k:'king',q:'queen',r:'rook',b:'bishop',n:'knight',p:'pawn'})[piece.toLowerCase()]));
-    cell.setAttribute('aria-disabled',String(!this.canMove&&!this.canPremove));
+    cell.setAttribute('aria-disabled',String(!this.squareAction&&!this.canMove&&!this.canPremove));
     const bottom=orientation==='black'?square[1]==='8':square[1]==='1';
     const left=orientation==='black'?square[0]==='h':square[0]==='a';
     cell.querySelector('.coordinate').textContent=(left?square[1]:'')+(bottom?square[0]:'');
    }
    this.paintSelection();this.player(this.topPlayer,orientation==='white'?'black':'white');this.player(this.bottomPlayer,orientation);
-   if(this.status){this.status.dataset.state=match.status==='finished'?match.reason:match.inCheck?'check':this.canMove?'your-turn':'waiting';this.status.textContent=match.status==='finished'?resultText(match):this.pending?'Sending your move…':options.disabled?(options.reason||'Read-only view'):match.status==='waiting'?(match.myColor?'Finding your opponent…':'Waiting for a player · Watch or join this game.'):(this.canMove?'Your turn — ':match.myColor?'Opponent’s turn — ':'Watching — ')+(match.turn==='white'?'White':'Black')+(match.inCheck?' · CHECK!':'');}
+   if(this.status){this.status.dataset.state=match.status==='finished'?match.reason:match.inCheck?'check':this.canMove?'your-turn':'waiting';const message=match.status==='finished'?resultText(match):this.pending?'Sending your move…':options.disabled?(options.reason||'Read-only view'):match.status==='waiting'?(match.myColor?'Finding your opponent…':'Waiting for a player · Select Join this game to participate.'):(this.canMove?'Your turn — ':match.myColor?'Opponent’s turn — ':'Watching — ')+(match.turn==='white'?'White':'Black')+(match.inCheck?' · CHECK!':'');if(this.status.textContent!==message)this.status.textContent=message;}
    this.paintClocks();this.paintCinema();this.paintPremove();
    if(changed&&!newGame&&match.moves.length>previous.moves.length&&match.moves.length-previous.moves.length<=2){
     const old=pieces(previous.fen),capture=old.filter(p=>p!=='.').length>this.position.filter(p=>p!=='.').length;
@@ -159,13 +160,14 @@
   }
   own(square){const p=this.position?.[coords.indexOf(square)];return color(p)===(this.canPremove?this.match?.myColor:this.match?.turn);}
   choose(square){
+   if(this.alive&&this.squareAction){this.squareAction(square);return;}
    if(this.canPremove){if(this.selected&&square!==this.selected&&!this.own(square)){this.queuePremove(this.selected,square);return;}this.selected=this.own(square)&&this.selected!==square?square:'';this.paintSelection();return;}
-   if(!this.canMove)return;
+   if(!this.alive||!this.canMove)return;
    if(this.selected&&square!==this.selected&&[...this.moves].some(m=>m.startsWith(this.selected+square))){this.submit(this.selected,square);return;}
    this.selected=this.own(square)&&this.selected!==square?square:'';this.paintSelection();
   }
   async submit(from,to,queuedPromotion){
-   if(!this.canMove||this.pending)return;
+   if(!this.alive||!this.canMove||this.pending)return;
    const base=from+to,promotion=queuedPromotion!==undefined?queuedPromotion:[...this.moves].some(m=>m.startsWith(base)&&m.length===5)?this.promotion?.value||'q':'';
    if(!this.moves.has(base+promotion))return;
    const m=this.match;this.selected='';this.pending=true;this.update(m,this.options);
@@ -174,7 +176,7 @@
    finally{this.pending=false;if(this.match)this.update(this.match,this.options);}
   }
   down(e){
-   if(e.button!==0||(!this.canMove&&!this.canPremove))return;const square=e.target.closest('[data-square]')?.dataset.square;if(!square||!this.own(square))return;
+   if(this.squareAction||e.button!==0||(!this.canMove&&!this.canPremove))return;const square=e.target.closest('[data-square]')?.dataset.square;if(!square||!this.own(square))return;
    this.cancelDrag();this.pointer={id:e.pointerId,from:square,x:e.clientX,y:e.clientY,revision:this.match.revision,matchId:this.match.id};
   }
   drag(e){
@@ -222,7 +224,7 @@
     if(!this.alive||epoch!==this.epoch||!this.wantCinema)return false;
     if(!this.cinemaHost){this.cinemaHost=make('div','');this.cinemaHost.className='cinema-host';this.cinemaHost.setAttribute('aria-hidden','true');this.root.before(this.cinemaHost);}
     this.cinemaHost.hidden=false;
-    if(!this.cinema){this.cinema=new module.ChessCinema(this.cinemaHost,{onSquare:square=>this.choose(square),onFailure:()=>this.cinemaFailed()});this.cinema.setCameraView(this.getCameraView());this.cinema.setTheme(this.theme||'stone');}
+     if(!this.cinema){this.cinema=new module.ChessCinema(this.cinemaHost,{onSquare:square=>this.choose(square),onDrag:(from,to)=>{if(this.squareAction){this.squareAction(from);return;}if(!this.alive||from===to||!this.own(from)||!this.canMove&&!this.canPremove)return;this.cancelDrag();this.selected=from;this.choose(to);},onCameraChange:view=>{this.cameraView=view;if(presentationBinding?.board===this)presentationBinding.save?.();},onFailure:()=>this.cinemaFailed()});this.cinema.setCameraView(this.getCameraView());this.cinema.setTheme(this.theme||'stone');this.cinema.setQuality(this.quality||'auto');}
     this.cinematicMode=true;this.root.parentElement.classList.add('cinematic-mode');this.notice.textContent='3D fantasy view · Switch to 2D anytime for keyboard play.';this.paintCinema();this.onViewChange?.(true);return true;
    }catch{if(epoch===this.epoch)this.cinemaFailed();return false;}
   }
@@ -232,14 +234,80 @@
   paintCinema(){
    if(!this.cinematicMode||!this.cinema||!this.match)return;
    const targets=this.canMove?[...new Set([...(this.moves||[])].filter(m=>this.selected&&m.startsWith(this.selected)).map(m=>m.slice(2,4)))]:[];
-   try{this.cinema.update(this.match,{orientation:this.orientation(),effects:this.effects&&!reduced(),animate:this.animatePresentation!==false,battleCamera:this.battleCamera,fast:this.fastAnimations,selected:this.selected,targets,disabled:!this.canMove&&!this.canPremove});}catch{this.cinemaFailed();}
+   try{this.cinema.update(this.match,{orientation:this.orientation(),effects:this.effects&&!reduced(),animate:this.animatePresentation!==false,battleCamera:this.battleCamera,fast:this.fastAnimations,selected:this.selected,targets,selectionOnly:!!this.squareAction,disabled:!this.canMove&&!this.canPremove});}catch{this.cinemaFailed();}
   }
   clear(){this.cancelPremove();this.premoveMessage='';this.premovePanel.hidden=true;this.epoch++;this.wantCinema=false;this.cinema?.destroy();this.cinema=null;this.cinemaHost?.remove();this.cinemaHost=null;this.cinematicMode=false;this.root.parentElement.classList.remove('cinematic-mode');this.cancelDrag();this.match=null;this.clockSource=null;this.selected='';this.focusSquare=null;this.root.replaceChildren();this.cells.clear();this.topPlayer?.replaceChildren();this.bottomPlayer?.replaceChildren();this.notice.textContent='';this.keyHelp.textContent='';this.onViewChange?.(false);}
-  destroy(){this.alive=false;this.clear();clearInterval(this.clockTimer);for(const timer of this.timers)clearTimeout(timer);this.timers.clear();window.removeEventListener('blur',this.onBlur);document.removeEventListener('visibilitychange',this.onVisibility);this.audio?.close().catch(()=>{});}
+  destroy(){if(!this.alive)return;this.alive=false;this.listeners.abort();this.canMove=false;this.canPremove=false;this.clear();this.notice.remove();this.keyHelp.remove();this.premovePanel.remove();clearInterval(this.clockTimer);for(const timer of this.timers)clearTimeout(timer);this.timers.clear();window.removeEventListener('blur',this.onBlur);document.removeEventListener('visibilitychange',this.onVisibility);this.audio?.close().catch(()=>{});}
 
  }
- window.RoomGoblinChessBoard=Board;
- window.RoomGoblinChessUI={resultText,
+  // These preferences contain presentation only: never seats, names, matches or
+  // credentials. Storage failure must not prevent a move or an LMS launch.
+  const preferenceKey='roomgoblin.chess.presentation.v1';
+  let presentationBinding=null;
+  function presentationPreferences(board,{themeId='board-theme'}={}){
+   if(!presentationBinding){
+    const byId=id=>document.getElementById(id);
+    const binding={board,themeId};presentationBinding=binding;
+    let saved={};try{const value=JSON.parse(localStorage.getItem(preferenceKey)||'{}');if(value&&typeof value==='object'&&!Array.isArray(value))saved=value;}catch{}
+    const control=id=>byId(id),theme=control(themeId),size=control('board-size');
+    if(theme&&['stone','moonlit','bronze'].includes(saved.theme))theme.value=saved.theme;
+    if(control('cinema-quality')&&['auto','low','medium','high'].includes(saved.quality))control('cinema-quality').value=saved.quality;
+    if(size&&Number.isFinite(saved.size))size.value=String(Math.max(Number(size.min),Math.min(Number(size.max),saved.size)));
+    for(const [id,key]of [['effects','effects'],['battle-camera','battleCamera'],['fast-animation','fast']])if(control(id)&&typeof saved[key]==='boolean')control(id).checked=saved[key];
+    if(saved.camera&&typeof saved.camera==='object')board.setCameraView(saved.camera);
+    binding.apply=()=>{
+     const active=binding.board;if(!active?.alive)return;
+     active.setTheme(control(binding.themeId)?.value||'stone');active.setQuality(control('cinema-quality')?.value||'auto');active.setEffects(control('effects')?.checked!==false);active.setCinemaOptions({battleCamera:!!control('battle-camera')?.checked,fast:!!control('fast-animation')?.checked});
+     if(size)control('stage')?.style.setProperty('--board-size',size.value+'px');
+     const camera=active.getCameraView();if(control('camera-preset'))control('camera-preset').value=camera.preset;
+     for(const key of ['orbit','tilt','zoom']){const value=Math.round(camera[key]*(key==='zoom'?100:1));if(control('camera-'+key))control('camera-'+key).value=value;if(control('camera-'+key+'-value'))control('camera-'+key+'-value').textContent=value+(key==='zoom'?'%':'°');}
+    };
+    const save=()=>{
+     binding.apply();const active=binding.board;if(!active?.alive)return;
+     try{localStorage.setItem(preferenceKey,JSON.stringify({theme:control(binding.themeId)?.value||'stone',quality:active.quality||'auto',size:Number(size?.value||720),effects:control('effects')?.checked!==false,battleCamera:!!control('battle-camera')?.checked,fast:!!control('fast-animation')?.checked,camera:active.getCameraView()}));}catch{}
+    };
+    binding.save=save;
+    for(const id of [themeId,'cinema-quality','effects','battle-camera','fast-animation','camera-preset'])control(id)?.addEventListener('change',save);
+    for(const id of ['board-size','camera-orbit','camera-tilt','camera-zoom'])control(id)?.addEventListener('input',save);
+    control('camera-reset')?.addEventListener('click',save);
+   }else{
+    const old=presentationBinding.board;presentationBinding.board=board;presentationBinding.themeId=themeId;if(old?.cameraView)board.setCameraView(old.getCameraView());
+   }
+   presentationBinding.apply();
+  }
+  function connectionStatus(root,message,{updated=false}={}){
+   if(root.textContent!==message)root.textContent=message;
+   if(updated){let time=root.nextElementSibling;if(!time?.classList.contains('chess-last-updated')){time=make('small','');time.className='chess-last-updated';time.setAttribute('aria-live','off');root.after(time);}time.textContent='Last refresh '+new Date().toLocaleTimeString();}
+  }
+  function heartbeatStatus(root,message){
+   let node=root.parentElement.querySelector('.chess-heartbeat-status');if(!node){node=make('p','');node.className='chess-heartbeat-status';node.setAttribute('role','status');root.after(node);}if(node.textContent!==message)node.textContent=message;node.hidden=!message;
+  }
+  const pollDelay=match=>match?.status==='active'?(match.mode==='multiplayer'&&match.myColor&&match.turn!==match.myColor?1000:2500):5000;
+  function retryDelay(error){const value=String(error?.retryAfter||''),seconds=Number(value),date=Date.parse(value);return error?.status===429?Math.max(1000,Math.min(120000,value&&Number.isFinite(seconds)?seconds*1000:Number.isFinite(date)?date-Date.now():30000)):5000;}
+  function navigation(root=document){
+   for(const nav of root.querySelectorAll('.chess-navigation'))nav.addEventListener('click',event=>{
+    const link=event.target.closest('a[href^="#"]');if(!link)return;const target=document.getElementById(link.getAttribute('href').slice(1));if(!target)return;
+    event.preventDefault();const details=target.matches('details')?target:target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'start',behavior:reduced()?'auto':'smooth'});const focus=target.matches('details')?target.querySelector('summary'):target.querySelector('h2,h3,button');if(focus){if(!focus.matches('button,summary'))focus.tabIndex=-1;focus.focus({preventScroll:true});}
+   });
+  }
+  function leaderboardControls(root,onChange){
+   const panel=make('section',''),controls=make('div',''),from=make('input',''),to=make('input',''),apply=make('button','Apply dates'),clear=make('button','All time'),previous=make('button','Previous standings'),next=make('button','Next standings'),summary=make('p',''),status=make('p','');
+   panel.className='chess-standings-controls';panel.setAttribute('aria-label','Leaderboard dates and pages');controls.className='game-filters';from.type=to.type='date';
+   for(const [field,label]of [[from,'From (UTC date)'],[to,'Through (UTC date)']]){const wrapper=make('label',label);wrapper.append(field);controls.append(wrapper);}
+   for(const button of [apply,clear,previous,next])button.type='button';controls.append(apply,clear,previous,next);summary.setAttribute('aria-live','off');status.setAttribute('role','status');panel.append(controls,summary,status);root.before(panel);
+   let offset=0,activeFrom='',activeTo='',following=null;const limit=50;
+   const paint=()=>{previous.disabled=offset===0;next.disabled=following===null;};
+   apply.onclick=()=>{if(!from.checkValidity()||!to.checkValidity())return;if(from.value&&to.value&&from.value>to.value){connectionStatus(status,'Choose an end date on or after the start date.');return;}activeFrom=from.value;activeTo=to.value;offset=0;following=null;status.textContent='';paint();onChange();};
+   clear.onclick=()=>{from.value=to.value=activeFrom=activeTo='';offset=0;following=null;status.textContent='';paint();onChange();};
+   previous.onclick=()=>{offset=Math.max(0,offset-limit);following=null;paint();onChange();};next.onclick=()=>{if(following===null)return;offset=following;following=null;paint();onChange();};paint();
+   return {
+    query(){const params=new URLSearchParams({offset:String(offset),limit:String(limit)});if(activeFrom)params.set('from',activeFrom);if(activeTo)params.set('to',activeTo);return '?'+params;},
+    accept(data){following=Number.isSafeInteger(data.pagination?.nextOffset)?data.pagination.nextOffset:null;const rank=typeof data.ownRank==='number'?data.ownRank:data.ownRank?.rank;summary.textContent=(data.players.length?'Showing '+(offset+1)+'–'+(offset+data.players.length):'No results on this page')+(Number.isFinite(data.totalPlayers)?' of '+data.totalPlayers:'')+(rank?' · Your rank: '+rank:'')+'. '+(activeFrom||activeTo?'Results finished in the selected UTC date range.':'All-time results.');paint();},
+    clear(){offset=0;following=null;activeFrom=activeTo='';from.value=to.value='';summary.textContent=status.textContent='';paint();}
+   };
+  }
+  window.RoomGoblinChessBoard=Board;
+  window.RoomGoblinChessUI={resultText,presentationPreferences,connectionStatus,heartbeatStatus,pollDelay,retryDelay,navigation,leaderboardControls,
   closeConfirmation(){activeConfirmation?.(false);},
   leaveLabel(m){return m.status==='waiting'?'Cancel queue':m.mode==='multiplayer'?'Forfeit game':'Stop practice';},
   confirmLeave(m){

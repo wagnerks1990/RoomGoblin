@@ -50,3 +50,22 @@ test('teacher participation is voluntary and event input cannot supply results o
  const f=await setup();try{let event=f.create();assert.throws(()=>f.events.join(f.a,f.id,event.id,{...request(event.revision),result:'white'}),{status:400});event=f.events.join(f.admin,f.id,event.id,request(event.revision),{teacher:true}).event;event=f.join(event,f.a);event=f.next(event);const match=f.learning.chess.row(event.pairings[0].matchId);assert.ok([match.white_id,match.black_id].includes(f.admin.id));const snapshot=f.events.list(f.admin,f.id,{teacher:true});assert.equal(snapshot.events[0].standings.reduce((sum,row)=>sum+row.points,0),0);assert.throws(()=>f.events.next(f.a,f.id,event.id,request(event.revision)),{status:403});
  }finally{await f.close();}
 });
+
+
+test('join churn is bounded per learner without exhausting classmates or teacher management',async()=>{
+ const f=await setup();try{let event=f.create();for(let i=0;i<32;i++){if(i%8===0)f.store.db.prepare('UPDATE learning_chess_event_requests SET created_ms=0 WHERE event_id=?').run(event.id);event=f.join(event,f.a);event=f.events.withdraw(f.a,f.id,event.id,request(event.revision)).event;if(i===7)assert.throws(()=>f.join(event,f.a),{status:429});}
+  assert.throws(()=>f.join(event,f.a),{status:429});event=f.join(event,f.b);event=f.events.join(f.admin,f.id,event.id,request(event.revision),{teacher:true}).event;event=f.next(event);assert.equal(event.currentRound,1);assert.equal(event.pairings.length,1);event=f.events.end(f.admin,f.id,event.id,request(event.revision),{teacher:true}).event;assert.equal(event.status,'ended');
+ }finally{await f.close();}
+});
+
+test('teacher removes an unavailable future-round entrant without modifying games or granting learner authority',async()=>{
+ const f=await setup();try{f.learning.enroll(f.admin,f.classId,{userId:f.outside.id,alias:'Third Student'});let event=f.create();for(const user of [f.a,f.b,f.outside])event=f.join(event,user);event=f.next(event);const snapshots=event.pairings.filter(p=>p.matchId).map(p=>f.learning.chess.row(p.matchId)),seat=f.events.seats(event.id).find(s=>s.user_id===f.b.id),body={...request(event.revision),seatId:seat.id};
+  assert.throws(()=>f.events.remove(f.a,f.id,event.id,body),{status:403});assert.throws(()=>f.events.remove(f.a,f.id,event.id,body,{teacher:true}),{status:404});f.store.db.prepare('UPDATE users SET enabled=0 WHERE id=?').run(f.b.id);event=f.events.remove(f.admin,f.id,event.id,body,{teacher:true}).event;assert.equal(event.standings.find(s=>s.seatId===seat.id).active,false);for(const snapshot of snapshots)assert.deepEqual(f.learning.chess.row(snapshot.id),snapshot);assert.deepEqual(f.events.remove(f.admin,f.id,event.id,body,{teacher:true}).event,event);assert.throws(()=>f.events.remove(f.admin,f.id,event.id,{...request(event.revision),seatId:crypto.randomUUID()},{teacher:true}),{status:409});
+  f.store.db.prepare('UPDATE users SET enabled=1 WHERE id=?').run(f.b.id);finish(f,event);f.store.db.prepare('UPDATE users SET enabled=0 WHERE id=?').run(f.b.id);event=f.next(event);assert.equal(event.currentRound,2);assert.ok(event.pairings.filter(p=>p.round===2).every(p=>p.whiteSeat!==seat.id&&p.blackSeat!==seat.id));
+ }finally{await f.close();}
+});
+
+test('event archives paginate tied timestamps without omitting or repeating records',async()=>{
+ const f=await setup();try{const ids=[];for(let i=0;i<5;i++){let event=f.create();ids.push(event.id);f.events.end(f.admin,f.id,event.id,request(event.revision),{teacher:true});}f.store.db.prepare('UPDATE learning_chess_events SET created_at=?').run('2026-12-01T12:00:00.000Z');const found=[];let before;do{const page=f.events.list(f.admin,f.id,{teacher:true,limit:'2',...(before?{before}:{})});found.push(...page.events.map(e=>e.id));before=page.nextCursor;}while(before);assert.deepEqual(found,ids.sort().reverse());assert.throws(()=>f.events.list(f.a,f.id,{before:'bad'}),{status:400});assert.throws(()=>f.events.list(f.a,f.id,{limit:51}),{status:400});
+ }finally{await f.close();}
+});

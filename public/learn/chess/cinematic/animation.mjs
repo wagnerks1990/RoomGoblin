@@ -6,6 +6,8 @@ const lerp=(a,b,t)=>a+(b-a)*t;
 const ease=t=>{t=clamp(t);return t*t*t*(t*(t*6-15)+10);};
 const ramp=(t,a,b)=>ease((t-a)/(b-a));
 const pulse=(t,center,width)=>Math.max(0,1-Math.abs(t-center)/width);
+// Brief planted contact, then a smooth release. This changes only presentation.
+const contactPulse=(t,center)=>ramp(t,center-0.025,center)*(1-ramp(t,center+0.009,center+0.045));
 const angleDelta=(from,to)=>((to-from+Math.PI*3)%TAU)-Math.PI;
 const point=p=>({x:Number.isFinite(p?.x)?p.x:0,y:Number.isFinite(p?.y)?p.y:0,z:Number.isFinite(p?.z)?p.z:0});
 const arrayMix=(a,b,t)=>a.map((v,i)=>lerp(v,b[i],t));
@@ -84,13 +86,14 @@ export function createChoreography({from,to,defenderFrom,baseYaw=0,defenderYaw=M
  const block=pose({joints:[0.15,-0.10,1.12,0.72],lower:[-0.27,-0.12,0.90,1.02],chest:[0.04,-0.15,0.06],head:[-0.04,0.05,-0.04],weapon:-0.92,crouch:0.025,lean:0.025});
  const hit=pose({joints:[0.30,-0.1,0.86,0.40],lower:[-0.55,-0.13,1.10,0.70],chest:[0.17,-0.28,0.12],head:[0.17,0.1,0.14],weapon:0.24,crouch:0.05,lean:0.095});
  const collapse=pose({joints:[0.76,0.62,0.65,0.42],lower:[-1.35,-1.40,1.0,0.85],chest:[0.58,-0.15,0.24],head:[0.36,0.18,0.30],weapon:0.40,crouch:0.12,lean:0.28});
- const attFrames=[[0,stance()],[0.10,guard],[0.43,guard],[0.49,windup],[0.548,strike],[0.59,recover],[0.66,duck],[0.72,heavyWind],[0.785,finish],[0.83,follow],[0.89,guard],[1,stance()]];
- const defFrames=[[0,stance()],[0.36,guard],[0.50,block],[0.548,hit],[0.59,block],[0.62,windup],[0.655,strike],[0.70,guard],[0.76,block],[0.79,hit],[0.89,collapse],[1,collapse]];
+ const spearBrace=pose({joints:[0.18,-0.12,0.98,0.48],lower:[-0.32,-0.18,1.08,0.92],chest:[0.03,-0.24,-0.03],head:[-0.04,0.12,0],weapon:-0.48,crouch:0.035,lean:0.025});
+ const attFrames=kind==='p'?[[0,stance()],[0.10,guard],[0.43,guard],[0.49,windup],[0.548,strike],[0.557,strike],[0.60,recover],[0.66,duck],[0.72,spearBrace],[0.765,spearBrace],[0.785,finish],[0.794,finish],[0.84,guard],[1,stance()]]:[[0,stance()],[0.10,guard],[0.43,guard],[0.49,windup],[0.548,strike],[0.59,recover],[0.66,duck],[0.72,heavyWind],[0.785,finish],[0.83,follow],[0.89,guard],[1,stance()]];
+ const defFrames=defenderKind==='p'?[[0,stance()],[0.36,guard],[0.50,block],[0.548,block],[0.564,hit],[0.60,block],[0.62,windup],[0.655,strike],[0.70,guard],[0.785,block],[0.805,hit],[0.91,collapse],[1,collapse]]:[[0,stance()],[0.36,guard],[0.50,block],[0.548,hit],[0.59,block],[0.62,windup],[0.655,strike],[0.70,guard],[0.76,block],[0.79,hit],[0.89,collapse],[1,collapse]];
  return {duration,fast,reduced,contacts:capture?[0.548,0.655,0.785]:[],sample(elapsed){
   const t=duration?clamp(elapsed/duration):1,finished=t===1;
   if(finished)return {finished:true,t,phase:'settled',attacker:actor({...to},baseYaw,pose({joints:[0,0,0,0],lower:[0,0,0,0],side:[0,0,0,0]})),defender:null,camera:{x:0,y:0,z:0},dust:0,collapse:1,chipAge:Infinity,halo:1};
   const walk=ramp(t,0.10,approachEnd),settle=capture?ramp(t,0.90,1):0;
-  const traveled=walkDistance*walk+(capture?finalDistance*settle:0),walkWeight=Math.sin(Math.PI*walk)*0.65+Math.min(walk*8,(1-walk)*8,1)*0.35;
+  const traveled=walkDistance*walk+(capture?finalDistance*settle:0),walkWeight=Math.sin(Math.PI*walk)*0.65+Math.min(walk*8,(1-walk)*8,1)*0.35+(capture&&kind==='p'?Math.sin(Math.PI*settle)*0.65+Math.min(settle*8,(1-settle)*8,1)*0.35:0);
   const gait=kind==='n'?horseWalking(traveled,clamp(walkWeight)):kind==='r'?{pose:quietPose({lean:-Math.sin(Math.PI*walk)*0.018}),bob:Math.sin(traveled*9)*0.004*walkWeight,sway:0}:walking(traveled,clamp(walkWeight),kind,legLength,legRest);
   let action=gait.pose;
   if(kind==='n'&&!capture){
@@ -100,12 +103,12 @@ export function createChoreography({from,to,defenderFrom,baseYaw=0,defenderYaw=M
   }
   if(capture){const combat=keypose(t,formFrames(kind)||attFrames),combatWeight=ramp(t,approachEnd-0.02,approachEnd+0.07)*(1-ramp(t,0.89,0.99));action=blend(action,combat,combatWeight);}
   const anticipation=Math.sin(Math.PI*ramp(t,0,0.10))*0.016;
-  const lunge=capture?(pulse(t,0.548,0.04)*0.09-pulse(t,0.655,0.045)*0.10+pulse(t,0.785,0.045)*0.12):0;
+  const lunge=capture?(kind==='p'?contactPulse(t,0.548)*0.09-pulse(t,0.655,0.045)*0.10+contactPulse(t,0.785)*0.12:pulse(t,0.548,0.04)*0.09-pulse(t,0.655,0.045)*0.10+pulse(t,0.785,0.045)*0.12):0;
   const lateral=gait.sway*(1-ramp(t,0.88,1)),attPosition={x:from.x+direction.x*(walkDistance*walk+lunge)+(capture?finalStep.x*settle:0)+direction.z*lateral,y:from.y+gait.bob-anticipation-action.crouch+action.lift,z:from.z+direction.z*(walkDistance*walk+lunge)+(capture?finalStep.z*settle:0)-direction.x*lateral};
   const turnIn=ramp(t,0.01,0.13),turnOut=ramp(t,capture?0.91:0.84,1),yaw=baseYaw+angleDelta(baseYaw,facing)*turnIn*(1-turnOut);
   const attacker=actor(attPosition,yaw,action);
   let defender=null,fall=0;
-  if(capture){const defAction=keypose(t,formFrames(defenderKind,true)||defFrames),recoil=pulse(t,0.556,0.038)*0.06-pulse(t,0.655,0.04)*0.075+ramp(t,0.785,0.88)*0.18;fall=ramp(t,0.80,0.95);const defPosition={x:defenderOrigin.x+direction.x*recoil+direction.z*fall*0.11,y:defenderOrigin.y-defAction.crouch*0.65+defAction.lift,z:defenderOrigin.z+direction.z*recoil-direction.x*fall*0.11};defender=actor(defPosition,defenderYaw+angleDelta(defenderYaw,defenderFacing)*ramp(t,0.25,0.43),defAction,1-ramp(t,0.95,1));defender.rotation.z=fall*1.18;}
+  if(capture){const defAction=keypose(t,formFrames(defenderKind,true)||defFrames),recoil=(defenderKind==='p'?ramp(t,0.548,0.564)*(1-ramp(t,0.58,0.61))*0.065:pulse(t,0.556,0.038)*0.06)-pulse(t,0.655,0.04)*0.075+ramp(t,0.785,0.88)*0.18;fall=ramp(t,defenderKind==='p'?0.805:0.80,0.95);const defPosition={x:defenderOrigin.x+direction.x*recoil+direction.z*fall*0.11,y:defenderOrigin.y-defAction.crouch*0.65+defAction.lift,z:defenderOrigin.z+direction.z*recoil-direction.x*fall*0.11};defender=actor(defPosition,defenderYaw+angleDelta(defenderYaw,defenderFacing)*ramp(t,0.25,0.43),defAction,1-ramp(t,0.95,1));defender.rotation.z=fall*1.18;}
   const camera={x:0,y:0,z:0};if(capture&&!fast)for(const [contact,amplitude]of [[0.548,0.010],[0.655,0.013],[0.785,0.032]]){const age=(t-contact)*duration/1000;if(age>=0&&age<0.25){const beat=Math.sin(age*76)*Math.exp(-age*18)*amplitude;camera.x+=beat;camera.y+=Math.cos(age*62)*Math.exp(-age*21)*amplitude*0.45;camera.z+=beat*0.30;}}
   const chipAge=capture?(t-0.785)*duration/1000:-1,dust=capture?Math.max(pulse(t,0.55,0.025)*0.35,pulse(t,0.79,0.075),pulse(t,0.88,0.04)*0.5):0;
   return {finished:false,t,phase:t<0.10?'anticipation':t<approachEnd?'approach':!capture?'settle':t<0.49?'challenge':t<0.60?'block':t<0.70?'counter':t<0.81?'finisher':t<0.94?'collapse':'recover',attacker,defender,camera,dust,collapse:fall,chipAge,halo:1+Math.sin(t*Math.PI)*0.2};

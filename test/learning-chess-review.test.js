@@ -41,3 +41,9 @@ test('direct bearer scope and revocation survive review; changed saved revision 
  f.learning.platform.configure(f.admin,f.id,{points:20});const key=f.learning.direct.issue(f.admin,f.id),user=f.learning.direct.enroll(f.id,key,{participantToken:crypto.randomBytes(32).toString('hex'),reportedId:'review-test',name:'Synthetic Student'}),game=f.learning.chess.create(user,f.id,{mode:'computer',difficulty:'beginner'});finish(f,game);assert.equal(f.review.replay(user,f.id,game.id).totalPlies,4);const other=f.learning.createActivity(f.admin,f.classId,{title:'Other',templateId:'scorm-connector-v1'});assert.throws(()=>f.review.history(user,other),{status:401});f.store.db.prepare('UPDATE learning_direct_participants SET revoked=1 WHERE user_id=?').run(user.id);assert.throws(()=>f.review.retry(user,f.id,game.id,{ply:0}),{status:401});
  finish(f);f.learning.chess.computer={analyze:async()=>{f.store.db.prepare('UPDATE learning_chess_matches SET revision=revision+1 WHERE id=?').run(f.game.id);return {move:'e2e4',depth:8,score:{type:'cp',value:0}};}};await assert.rejects(f.review.analyze(f.a,f.id,f.game.id,{ply:0}),{status:409});
 }finally{await f.close();}});
+
+
+test('zero-ply competitive resignations and timeouts retain the recorded PGN winner',async()=>{const f=await setup();try{
+ for(const reason of ['resignation','timeout']){const m=f.learning.chess.create(f.a,f.id,{requestId:crypto.randomUUID()});const joined=f.learning.chess.join(f.b,f.id,m.id);f.store.db.prepare("UPDATE learning_chess_matches SET status='finished',result='black',reason=?,revision=revision+1 WHERE id=?").run(reason,joined.id);const text=f.review.pgn(f.a,f.id,m.id).pgn;assert.match(text,/\[Result "0-1"\]/);assert.match(text,/\n\n0-1\n$/);}
+ const queue=f.learning.chess.create(f.a,f.id,{requestId:crypto.randomUUID()});f.learning.chess.leave(f.a,f.id,queue.id,queue.revision);assert.match(f.review.pgn(f.a,f.id,queue.id).pgn,/\[Result "\*"\]/);
+}finally{await f.close();}});

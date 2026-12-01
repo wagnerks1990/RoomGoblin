@@ -90,6 +90,9 @@ jobs:
           for test in \
             chess-public-settings-smoke \
             learning-chess-public-smoke \
+            learning-chess-review-followup-smoke \
+            learning-chess-teaching-coach-smoke \
+            learning-chess-teacher-tools-smoke \
             learning-chess-training-smoke \
             learning-chess-review-smoke \
             learning-chess-studies-smoke \

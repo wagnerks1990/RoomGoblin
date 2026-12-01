@@ -1,0 +1,24 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const {fixture}=require('./helpers/learning-fixture');
+const {ChessPublic}=require('../src/learning-chess-public');
+async function setup(){const f=await fixture();f.id=f.learning.createActivity(f.admin,f.classId,{title:'Synthetic core improvements',templateId:'scorm-connector-v1'});return f;}
+test('permanently revoked games can be archived without inventing results or deleting history',async()=>{
+ const f=await setup();try{const c=f.learning.chess,p=new ChessPublic(f.learning);f.learning.chessPublic=p;const cfg=p.configure(f.admin,{enabled:true}),body={firstName:'Test',lastName:'Participant',participantToken:crypto.randomBytes(32).toString('hex')};p.join(body);const user=p.authorize(body.participantToken).user;
+ let game=c.create(user,cfg.activityId,{requestId:crypto.randomUUID()});game=c.join(f.a,f.id,game.id);game=c.move(user,cfg.activityId,game.id,'e2e4',game.revision);const history=c.row(game.id).moves_json;
+ assert.throws(()=>c.archiveUnavailable(f.admin,f.classId,game.id,{revision:game.revision}),{status:409});
+ p.revoke(f.admin,user.id);assert.equal(c.render(c.row(game.id),f.admin).canArchiveUnavailable,true);
+ assert.throws(()=>c.archiveUnavailable(f.a,f.classId,game.id,{revision:game.revision}),{status:403});
+ const other=f.learning.createClass(f.admin,'Unrelated');assert.throws(()=>c.archiveUnavailable(f.admin,other,game.id,{revision:game.revision}),{status:404});
+ assert.throws(()=>c.archiveUnavailable(f.admin,f.classId,game.id,{revision:game.revision-1}),{status:409});
+ f.freeze(true);assert.throws(()=>c.archiveUnavailable(f.admin,f.classId,game.id,{revision:game.revision}),{status:423});f.freeze(false);
+ const archived=c.archiveUnavailable(f.admin,f.classId,game.id,{revision:game.revision});assert.equal(archived.status,'finished');assert.equal(archived.result,null);assert.equal(archived.reason,'unavailable archived');assert.equal(c.row(game.id).moves_json,history);assert.equal(c.standings(f.a).players.length,0);assert.equal(c.progress(f.a,f.id),0);assert.equal(c.progress(user,cfg.activityId),1);
+ assert.throws(()=>c.archiveUnavailable(f.admin,f.classId,game.id,{revision:archived.revision}),{status:409});
+ }finally{await f.close();}
+});
+test('ordinary offline and disabled games remain saved and cannot be archived as revoked',async()=>{const f=await setup();try{const c=f.learning.chess;let game=c.create(f.a,f.id,{requestId:crypto.randomUUID()});game=c.join(f.b,f.id,game.id);f.store.db.prepare("UPDATE learning_chess_matches SET updated_at='2000-01-01T00:00:00.000Z' WHERE id=?").run(game.id);f.store.putUser({...f.b,enabled:false});c.expireWaiting();assert.equal(c.row(game.id).status,'active');assert.throws(()=>c.archiveUnavailable(f.admin,f.classId,game.id,{revision:game.revision}),{status:409});}finally{await f.close();}});
+test('leaderboard cache ignores heartbeats and live multiplayer plies but follows results, deletes and fresh aliases',async()=>{const f=await setup();try{const c=f.learning.chess;let game=c.create(f.a,f.id,{requestId:crypto.randomUUID()});game=c.join(f.b,f.id,game.id);c.standings(f.a);const first=c.standingsCache.get('|');c.heartbeat(f.a,f.id);game=c.move(f.a,f.id,game.id,'e2e4',game.revision);c.standings(f.a);assert.equal(c.standingsCache.get('|'),first);
+ game=c.leave(f.a,f.id,game.id,game.revision);const board=c.standings(f.a,{limit:1});assert.notEqual(c.standingsCache.get('|'),first);assert.equal(board.players.length,1);assert.equal(board.ownRank.rank,2);assert.equal(board.pagination.nextOffset,1);assert.equal(c.standings(f.a,{offset:1,limit:1}).players[0].me,true);const cache=c.standingsCache.get('|');f.store.db.prepare('UPDATE learning_members SET alias=? WHERE user_id=? AND class_id=?').run('Renamed Student',f.a.id,f.classId);assert.equal(c.standings(f.a).ownRank.label,'Renamed S.');assert.equal(c.standingsCache.get('|'),cache);
+ f.store.db.prepare('DELETE FROM learning_chess_matches WHERE id=?').run(game.id);assert.equal(c.standings(f.a).totalPlayers,0);
+ }finally{await f.close();}});
+test('leaderboard date filters are inclusive UTC, bounded and isolate independent cached periods',async()=>{const f=await setup();try{const c=f.learning.chess;let game=c.create(f.a,f.id,{requestId:crypto.randomUUID()});game=c.join(f.b,f.id,game.id);c.leave(f.a,f.id,game.id,game.revision);f.store.db.prepare("UPDATE learning_chess_matches SET updated_at='2026-12-01T23:59:59.999Z' WHERE id=?").run(game.id);assert.equal(c.standings(f.a,{from:'2026-12-01',to:'2026-12-01'}).totalPlayers,2);assert.equal(c.standings(f.a,{from:'2026-12-02'}).totalPlayers,0);assert.equal(c.standings(f.a,{to:'2026-11-30'}).totalPlayers,0);for(const filter of [{from:'2026-02-30'},{from:[]},{to:'bad'},{from:'2026-12-02',to:'2026-12-01'},{offset:-1},{limit:101},{offset:'01'}])assert.throws(()=>c.standings(f.a,filter),{status:400});}finally{await f.close();}});

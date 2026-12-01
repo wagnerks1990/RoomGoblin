@@ -17,7 +17,7 @@ function route(method,path){
  if(studies)return (studies[3]?method==='POST':method==='GET')?{id:studies[1],part:'chess'}:null;
  const events=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/chess/events(?:/('+uuid+')/(join|withdraw))?$').exec(path);
  if(events)return (events[2]?method==='POST':method==='GET')?{id:events[1],part:'chess'}:null;
- const review=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/chess/review/(history|matches/'+uuid+'/(replay|pgn|analyze|insights|retry(?:/attempt)?))$').exec(path);
+ const review=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/chess/review/(history|stats|matches/'+uuid+'/(replay|pgn|analyze|insights|retry(?:/attempt)?))$').exec(path);
  if(review)return (review[3]==='insights'?['GET','POST'].includes(method):['analyze','retry','retry/attempt'].includes(review[3])?method==='POST':method==='GET')?{id:review[1],part:'chess'}:null;
  const adaptive=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/chess/adaptive$').exec(path);
  if(adaptive)return method==='GET'?{id:adaptive[1],part:'chess'}:null;
@@ -27,7 +27,7 @@ function route(method,path){
  if(leaderboard)return method==='GET'?{id:leaderboard[1],part:'chess'}:null;
  const heartbeat=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/chess/heartbeat$').exec(path);
  if(heartbeat)return method==='POST'?{id:heartbeat[1],part:'chess'}:null;
- const chess=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/chess(?:/matches/('+uuid+')(?:/(join|move|leave|draw|hint))?)?$').exec(path);
+ const chess=new RegExp('^/api/v1/learning/direct/activities/('+uuid+')/chess(?:/matches/('+uuid+')(?:/(join|move|leave|draw|hint|coach-move|continue-computer))?)?$').exec(path);
  if(chess){
   const suffix=chess[3]||(!chess[2]?'lobby':'match');
   const allowed=suffix==='lobby'?['GET','POST'].includes(method):suffix==='match'?method==='GET':method==='POST';
@@ -84,6 +84,6 @@ class LearningDirect{
  }
  isParticipant(userId){return !!this.db.prepare('SELECT 1 FROM learning_direct_participants WHERE user_id=?').get(userId);}
 }
-function cors(res){res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET, POST, PUT, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, X-RoomGoblin-Learning');res.setHeader('Access-Control-Max-Age','600');res.setHeader('Cache-Control','no-store');res.setHeader('Cross-Origin-Resource-Policy','cross-origin');}
+function cors(res){res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET, POST, PUT, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type, X-RoomGoblin-Learning');res.setHeader('Access-Control-Expose-Headers','Retry-After');res.setHeader('Access-Control-Max-Age','600');res.setHeader('Cache-Control','no-store');res.setHeader('Cross-Origin-Resource-Policy','cross-origin');}
 const presencePath='/learn/direct-presence/attest';
 module.exports={LearningDirect,route,cors,presencePath};

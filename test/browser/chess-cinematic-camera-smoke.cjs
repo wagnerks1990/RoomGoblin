@@ -30,10 +30,26 @@ const bundle=path.resolve(__dirname,'../../public/learn/chess/cinematic/view.mjs
    const point=c.camera.position.clone().set(0.5,0.04,0.5).project(c.camera),r=c.canvas.getBoundingClientRect();return {x:r.left+(point.x+1)*r.width/2,y:r.top+(1-point.y)*r.height/2};
   });
   await page.mouse.click(click.x,click.y);assert.deepEqual(await page.evaluate(()=>clicks),['e4']);
+  const drag=await page.evaluate(()=>{
+   c.setCameraView({preset:'overhead'});c.update(match,{orientation:'white'});window.drags=[];clicks.length=0;c.onDrag=(from,to)=>drags.push([from,to]);
+   const screen=s=>{const p=c.camera.position.clone().set(s.charCodeAt(0)-100.5,0,4.5-Number(s[1])).project(c.camera),r=c.canvas.getBoundingClientRect();return {x:r.left+(p.x+1)*r.width/2,y:r.top+(1-p.y)*r.height/2};};return {from:screen('e2'),to:screen('e4')};
+  });
+  await page.mouse.move(drag.from.x,drag.from.y);await page.mouse.down();await page.mouse.move(drag.to.x,drag.to.y,{steps:8});await page.mouse.up();
+  assert.deepEqual(await page.evaluate(()=>drags),[['e2','e4']]);assert.deepEqual(await page.evaluate(()=>clicks),[]);assert.equal(await page.evaluate(()=>c.snapshot.fen),START);
+  await page.evaluate(()=>{c.update(match,{disabled:true,selectionOnly:true});clicks.length=0;});
+  await page.mouse.click(drag.from.x,drag.from.y);assert.deepEqual(await page.evaluate(()=>clicks),['e2']);
+  await page.mouse.move(drag.from.x,drag.from.y);await page.mouse.down();await page.mouse.move(drag.to.x,drag.to.y,{steps:6});await page.mouse.up();assert.equal(await page.evaluate(()=>drags.length),1);assert.equal(await page.evaluate(()=>c.snapshot.fen),START);
+  await page.evaluate(()=>c.update(match,{disabled:true,selectionOnly:false}));const selected=await page.evaluate(()=>clicks.length);await page.mouse.click(drag.from.x,drag.from.y);assert.equal(await page.evaluate(()=>clicks.length),selected);
+  await page.evaluate(()=>c.update(match,{disabled:false}));
+  const cameraBefore=await page.evaluate(()=>c.getCameraView());await page.mouse.move(drag.to.x,drag.to.y);await page.mouse.down({button:'right'});await page.mouse.move(drag.to.x+50,drag.to.y-40,{steps:6});await page.mouse.up({button:'right'});assert.notEqual((await page.evaluate(()=>c.getCameraView())).orbit,cameraBefore.orbit);assert.equal(await page.evaluate(()=>drags.length),1);
+  await page.mouse.wheel(0,-50);assert.ok((await page.evaluate(()=>c.getCameraView())).zoom>1);
+  await page.evaluate(()=>{c.setQuality('low');if(c.renderer.shadowMap.enabled||c.getQuality().effective!=='low')throw Error('Low quality did not disable shadows');c.setQuality('high');if(!c.renderer.shadowMap.enabled||c.keyLight.shadow.mapSize.x!==1024)throw Error('High quality did not restore shadows');c.setQuality('auto');if(c.getQuality().mode!=='auto')throw Error('Auto quality missing');
+   const king=c.meshes.get('e1'),overlay=c.overlays.children[0];c.update(match,{orientation:'white'});if(c.meshes.get('e1')!==king||c.overlays.children[0]!==overlay)throw Error('Unchanged polling rebuilt geometry');
+  });
   await page.evaluate(()=>{document.querySelector('#stage').style.width='350px';document.querySelector('#stage').style.height='700px';c.resize();if(c.camera.aspect!==0.5)throw Error('Resize did not update aspect.');const before=JSON.stringify(c.getCameraView());c.update(match,{orientation:'black'});if(JSON.stringify(c.getCameraView())!==before)throw Error('Resize lost camera preferences.');c.resetCameraView();if(c.getCameraView().preset!=='angled'||c.getCameraView().zoom!==1||c.getCameraView().orbit!==0)throw Error('Reset did not restore fit.');if(c.camera.position.z>=0)throw Error('Reset lost black orientation.');});
   if(process.env.CHESS_CAMERA_SCREENSHOT_DIR)await page.locator('#stage').screenshot({path:path.join(process.env.CHESS_CAMERA_SCREENSHOT_DIR,'narrow-black.png')});
   assert.deepEqual(await page.evaluate(()=>failures),[]);assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
   await page.evaluate(()=>{c.destroy();if(document.querySelector('canvas'))throw Error('Camera renderer was not removed.');});
-  console.log('PASS camera presets, orbit/tilt/zoom, polling stability, black rotated picking, resize/reset and local-only lifecycle');
+  console.log('PASS camera presets, direct piece dragging, camera gestures, quality tiers, stable geometry, black rotated picking, resize/reset and local-only lifecycle');
  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);process.exitCode=1;});

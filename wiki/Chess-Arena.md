@@ -7,7 +7,7 @@ saved levels remain compatible. These are challenge labels, not certified Elo.
 Private outcome evidence and thresholded aggregate opening trends guide
 adaptation without exposing cross-class profiles or retraining engine weights.
 
-Thirty-two original guided drills save server-validated, assistance-aware progress
+Thirty-eight original guided drills save server-validated, assistance-aware progress
 separately from grades, with private spaced review, teacher sequences and an
 optional four-position starting-point check. Private teacher concept summaries
 require at least five contributors. These are practice aids, not rating estimates. Coordinate practice is local and untimed or optionally timed.
@@ -23,6 +23,15 @@ Finished-game review/replay/export, consent-based rematches/invitations, class
 events and separate daily/survival puzzle runs retain original assignment scope.
 See the [implementation status](https://github.com/wagnerks1990/RoomGoblin/blob/main/docs/CHESS-ROADMAP-STATUS.md)
 for release checks and remaining acceptance; source completion is not deployment.
+
+The review follow-up adds optional pre-move practice teaching with an original
+avatar, device-local opt-in speech and private move-quality statistics with
+explicit analysis coverage. Teacher-only Piece Magic changes a saved position
+while retaining competitive results and internal audit history. Manual draw
+closure, optional idle-game draws and configurable computer continuations retain
+participant scope and saved history. See the
+[follow-up record](https://github.com/wagnerks1990/RoomGoblin/blob/main/docs/CHESS-REVIEW-IMPROVEMENTS.md)
+and [game-management contract](https://github.com/wagnerks1990/RoomGoblin/blob/main/docs/CHESS-GAME-LIFECYCLE.md).
 
 Teachers monitor and play at `/learn/chess`; students launch freshly exported
 Chess SCORM packages. Existing assignment capabilities and private participant

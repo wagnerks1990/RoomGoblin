@@ -6,22 +6,22 @@ const {ADAPTIVE_LEVELS,resolveAdaptive,collectVariation,styledMove}=require('./l
 const EXECUTABLE='/usr/local/libexec/roomgoblin-stockfish/stockfish';
 const LIMITS=Object.freeze({active:2,deadlineMs:5000,killDelayMs:200,outputBytes:524288,lineBytes:16384});
 const unavailable=()=>Object.assign(Error('The stronger computer engine is unavailable. Your board is unchanged; try again later.'),{status:503});
-function positionCommand(position,moves){
+function positionCommand(position,moves,baseFen){
  if(typeof position!=='string'||position.length>128||/[\r\n\0]/.test(position))throw Object.assign(Error('Invalid chess position.'),{status:400});
  const state=parse(position);if(!Number.isSafeInteger(state.half)||!Number.isSafeInteger(state.full)||state.full<1)throw Object.assign(Error('Invalid chess position.'),{status:400});
  if(moves===undefined)return 'position fen '+position;
  if(!Array.isArray(moves)||moves.length>20000||moves.some(move=>typeof move!=='string'||!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(move)))throw Object.assign(Error('Invalid saved chess history.'),{status:400});
  // Integration supplies the already server-validated complete history that
  // produced position. Never use an LMS/browser position or history here.
- return 'position startpos'+(moves.length?' moves '+moves.join(' '):'');
+ return (baseFen===undefined?'position startpos':positionCommand(baseFen))+(moves.length?' moves '+moves.join(' '):'');
 }
 class StockfishComputer{
  constructor({enabled=false,spawnProcess=spawn}={}){this.enabled=enabled===true;this.spawnProcess=spawnProcess;this.jobs=new Set();this.closed=false;}
  choose(position,difficulty,options={}){return this.search(position,difficulty,options,false);}
  analyze(position,options={}){return this.search(position,'intermediate',options,true);}
- async search(position,difficulty,{signal,moves,adaptive}={},analysis=false){
+ async search(position,difficulty,{signal,moves,baseFen,adaptive}={},analysis=false){
   if(signal!==undefined&&!(signal instanceof AbortSignal))throw Object.assign(Error('Use a server-owned cancellation signal.'),{status:400});
-  const command=positionCommand(position,moves),decision=ADAPTIVE_LEVELS.includes(difficulty)?resolveAdaptive(position,adaptive,difficulty):null,settings=decision?.profile||profile(difficulty),allowed=new Set(legal(parse(position)).map(uci));
+  const command=positionCommand(position,moves,baseFen),decision=ADAPTIVE_LEVELS.includes(difficulty)?resolveAdaptive(position,adaptive,difficulty):null,settings=decision?.profile||profile(difficulty),allowed=new Set(legal(parse(position)).map(uci));
   if(!allowed.size)throw Object.assign(Error('No computer move is available.'),{status:409});
   if(!this.enabled||this.closed||signal?.aborted)throw unavailable();
   if(this.jobs.size>=LIMITS.active)throw Object.assign(Error('Computer players are busy. Try your move again shortly.'),{status:429});

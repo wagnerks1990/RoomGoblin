@@ -54,3 +54,13 @@ test('optional battle camera returns to overview and cleanup preserves rest pose
   advanceCinema(cinema,duration);assert.equal(cinema.animation,null);assert.equal(cinema.cameraBusy,false);assert.equal(camera.y,10.8);assert.equal(camera.z,11.9);assert.equal(baked,1);assert.equal(removed,1);
  }finally{if(prior===undefined)delete global.requestAnimationFrame;else global.requestAnimationFrame=prior;}
 });
+
+test('pawn capture braces its spear, holds contact and reacts only after impact before grounded recovery',async()=>{
+ const {createChoreography}=await motion,scene=createChoreography({from:{x:0,z:1},to:{x:0,z:0},capture:true,kind:'p',defenderKind:'p'}),at=t=>scene.sample(scene.duration*t);
+ assert.ok(at(0.75).attacker.action.joints[3]<1,'spear stays braced rather than taking a sword-like overhead backswing');
+ const contact=at(0.548),held=at(0.553);assert.deepEqual(contact.attacker.position,held.attacker.position,'brief contact hold does not slide the planted attacker');for(let i=0;i<4;i++)assert.ok(Math.abs(contact.attacker.action.joints[i]-held.attacker.action.joints[i])<1e-10);
+ assert.equal(at(0.54).defender.position.z,0,'defender cannot recoil before the first contact');assert.equal(contact.defender.position.z,0);assert.ok(at(0.564).defender.position.z<0,'defender recoils after contact');assert.ok(at(0.564).defender.action.head[0]>contact.defender.action.head[0]);
+ assert.equal(at(0.785).collapse,0);assert.ok(at(0.88).collapse>0);assert.ok(at(0.95).attacker.action.footLevel>0.5,'final occupying step uses grounded foot compensation rather than sliding');
+ assert.deepEqual(at(1).attacker.position,{x:0,y:0,z:0});assert.equal(at(1).defender,null);
+ const fast=createChoreography({capture:true,kind:'p',defenderKind:'p',fast:true});assert.equal(fast.duration,950);assert.equal(createChoreography({capture:true,kind:'p',reduced:true}).sample(0).finished,true);
+});
