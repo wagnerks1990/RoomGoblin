@@ -132,6 +132,11 @@ outside that local run. All 23 chess browser scripts passed (164 check groups),
 including real exported SCORM and public computer-continuation flows. These are
 source/test results, not a claim of deployed or live Schoology acceptance.
 
+The release audit also upgrades `ws` to 8.23.1 for
+[GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr),
+which fixes unbounded automatic Pong buffering. The production dependency audit
+reports zero vulnerabilities; existing WebSocket authorization stays unchanged.
+
 Run the supported active-worktree Linux harness, all chess browser suites, actual
 HTTP gateway/cross-class/legacy SCORM tests, native Stockfish acceptance and the
 new independent perft comparison. The native comparison checks exact legal move
