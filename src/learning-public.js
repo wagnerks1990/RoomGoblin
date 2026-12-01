@@ -16,6 +16,9 @@ const launches=new RegExp(`^/learn/lti/${UUID}$`);
 function publicOrigin(store){
   try{const cfg=store.getPreference(SETTINGS,{});if(cfg?.publicEnabled!==true)return null;const u=new URL(cfg.publicOrigin);return u.protocol==='https:'&&u.origin===cfg.publicOrigin&&!u.username&&!u.password&&!net.isIP(u.hostname)?u.origin:null;}catch{return null;}
 }
+function chessMainOrigin(store){
+  try{const {PREF,normalizeSettings}=require('./cloudflare'),saved=store.getPreference(PREF,{});if(!saved||typeof saved.hostname!=='string'||typeof saved.zone!=='string')return null;const cfg=normalizeSettings({hostname:saved.hostname,zone:saved.zone},saved);if(!cfg.enabled||net.isIP(cfg.hostname))return null;const origin='https://'+cfg.hostname,u=new URL(origin);return u.origin===origin&&!u.username&&!u.password?origin:null;}catch{return null;}
+}
 function allowedPath(method,raw){
   if(typeof raw!=='string'||raw.length>4096||/[\\\u0000-\u0020]/.test(raw))return false;
   const pathname=raw.split('?')[0];
@@ -50,10 +53,13 @@ function createStudentGateway({app,store,allowLoopbackHttp=false,isStopping=()=>
   const buckets=new Map();
   const deny=(res,status,message)=>{publicHeaders(res);res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:false,error:message}));};
   const server=http.createServer((req,res)=>{
-    const origin=publicOrigin(store);if(!origin||isStopping())return deny(res,503,'Student connection is not available.');
+    const origin=publicOrigin(store),mainOrigin=chessMainOrigin(store),publicChessEnabled=store.getPreference('learning.chess.public',{})?.enabled===true;
+    if(isStopping()||!origin&&(!mainOrigin||!publicChessEnabled))return deny(res,503,'Student connection is not available.');
     const peer=String(req.socket.remoteAddress||'');
     const loopback=peer==='127.0.0.1'||peer==='::1'||peer==='::ffff:127.0.0.1';
-    if(!loopback||req.headers.host?.toLowerCase()!==new URL(origin).host||(!allowLoopbackHttp&&req.headers['x-forwarded-proto']!=='https'))return deny(res,404,'Not found.');
+    const host=req.headers.host?.toLowerCase(),studentHost=!!origin&&host===new URL(origin).host;
+    const chessAlias=!!mainOrigin&&host===new URL(mainOrigin).host&&typeof req.url==='string'&&req.url.length<=4096&&!/[\\\u0000-\u0020]/.test(req.url)&&!!require('./learning-chess-public-transport').route(req.method,req.url.split('?')[0]);
+    if(!loopback||(!studentHost&&!chessAlias)||(!allowLoopbackHttp&&req.headers['x-forwarded-proto']!=='https'))return deny(res,404,'Not found.');
     if(!allowedPath(req.method,req.url))return deny(res,404,'Not found.');
     const supplied=String(req.headers['cf-connecting-ip']||'');
     const address=net.isIP(supplied)?supplied:peer,now=clock(),window=Math.floor(now/60000);
@@ -76,4 +82,4 @@ function createStudentGateway({app,store,allowLoopbackHttp=false,isStopping=()=>
   server.on('upgrade',(_req,socket)=>{socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');});
   return server;
 }
-module.exports={SETTINGS,publicOrigin,allowedPath,isPublicRequest,createStudentGateway,probeStudentGateway};
+module.exports={SETTINGS,publicOrigin,chessMainOrigin,allowedPath,isPublicRequest,createStudentGateway,probeStudentGateway};

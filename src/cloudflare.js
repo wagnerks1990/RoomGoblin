@@ -182,7 +182,7 @@ class CloudflareManager{
     return {tunnel,created,adopted};
   }
   async configureTunnel(ctx,settings,tunnel){
-    const ingress=[];
+    const ingress=this.storage.getPreference('learning.chess.public',{}).enabled===true?require('./learning-chess-public-routing').rules(settings.hostname):[];
     const student=this.storage.getPreference('learning.publicRoute',null);
     if(student){
       const hostname=dnsName(student.hostname,'Student hostname');

@@ -308,3 +308,26 @@ Remove Cloudflare DNS, Access, and Tunnel resources separately and only after co
 - Universal SSL: <https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/>
 - Always Use HTTPS: <https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/>
 - HTTP/3: <https://developers.cloudflare.com/speed/optimization/protocol/http3/>
+
+## Public chess on the managed main hostname
+
+An explicitly enabled public chess arena adds only two anchored main-host ingress
+rules: `^/learn/chess-public(/.*)?$` and
+`^/api/v1/learning/chess-public(/.*)?$`, both to loopback 3030. They precede
+the main-host catch-all to the normal Hub listener. Normal managed reprovisioning
+retains these fixed paths while public chess is enabled and preserves the recorded
+separate learner-host route. Public chess does not publish the teacher workspace.
+
+The isolated listener accepts the validated managed main hostname only for its
+exact public-chess transport allowlist. `/learn/chess` and teacher APIs keep native
+authentication on the main origin; they remain denied on the learner hostname.
+Do not broaden the alias to ordinary direct-learning, administration or arbitrary
+assets. No browser-provided hostname controls routing. Existing Cloudflare Access
+policies and DNS remain unchanged; a conflicting outer Access policy requires
+separate explicit review, never an automatic bypass.
+
+For an existing tunnel, apply the additive merge helper with a private complete
+configuration backup and digest verification before/after the write. Revert only
+if the current configuration still matches the exact applied digest; otherwise
+stop for reconciliation instead of overwriting a concurrent change. Source
+implementation does not establish live publication or browser acceptance.

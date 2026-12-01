@@ -1,0 +1,7 @@
+'use strict';
+// Fixed public chess paths only; never a general reverse-proxy configuration API.
+const DESTINATION='http://127.0.0.1:3030';
+const PATHS=Object.freeze(['^/learn/chess-public(/.*)?$','^/api/v1/learning/chess-public(/.*)?$']);
+function rules(hostname){if(typeof hostname!=='string'||hostname.length>253||require('node:net').isIP(hostname)||!hostname.includes('.')||!hostname.split('.').every(x=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x)))throw Error('A validated managed hostname is required.');return PATHS.map(path=>({hostname,path,service:DESTINATION}));}
+function mergePublicChessRoutes(config,hostname){const desired=rules(hostname);if(!config||!Array.isArray(config.ingress)||!config.ingress.length)throw Error('Existing tunnel ingress required.');const last=config.ingress.at(-1);if(last.hostname||last.path||last.service!=='http_status:404')throw Error('Terminal deny rule required.');const matches=config.ingress.filter(r=>r.hostname===hostname&&PATHS.includes(r.path));if(matches.some(r=>r.service!==DESTINATION||Object.keys(r).some(k=>!['hostname','path','service'].includes(k)))||new Set(matches.map(r=>r.path)).size!==matches.length)throw Error('Conflicting public chess route requires review.');return {...config,ingress:[...desired,...config.ingress.filter(r=>!(r.hostname===hostname&&PATHS.includes(r.path)))]};}
+module.exports={DESTINATION,PATHS,rules,mergePublicChessRoutes};
