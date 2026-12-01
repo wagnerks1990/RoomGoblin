@@ -177,6 +177,7 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   const kart=new(require('./learning-kart').LearningKart)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.kart=kart;
   const chessPublic=new(require('./learning-chess-public').ChessPublic)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessPublic=chessPublic;
   const api="/api/v1/learning";
+  require('./learning-kart-routes').registerKartPages(app,{learning,kart,publicDir,requestUser,isPublicRequest,teacher,wrap});
   const publicChessTransport=require('./learning-chess-public-transport');
   const forwardedPublicChess=req=>!isPublicRequest(req)&&['forwarded','x-forwarded-for','x-forwarded-proto','cf-connecting-ip'].some(key=>req.headers[key]!==undefined);
   app.use(rateLimit({windowMs:60000,limit:180,standardHeaders:true,legacyHeaders:false,skip:req=>!req.path.startsWith(publicChessTransport.prefix)||forwardedPublicChess(req)}));
@@ -311,6 +312,7 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
     }next();
   });
   app.put(api+'/teacher/activities/:id/direct-settings',requireTeacher,wrap((req,res)=>{learning.activity(req.learner,req.params.id,true);if(typeof req.body.enabled!=='boolean'||req.body.enabled&&!store.hasSecret(direct.key(req.params.id)))fail(400,'Download an API package before enabling this connection.');store.tx(()=>{store.setPreference(direct.key(req.params.id),{...direct.settings(req.params.id),enabled:req.body.enabled});learning.event(req.learner,req.params.id,'direct.settings',req.params.id,{enabled:req.body.enabled});});res.json({ok:true});}));
+  require('./learning-kart-routes').registerKartApi(app,{api,learning,kart,requireTeacher,wrap});
   app.get(api+'/activities/:id/kart/events',wrap((req,res)=>res.json({ok:true,events:kart.list(req.learner,req.params.id)})));
   app.post(api+'/activities/:id/kart/events',wrap((req,res)=>res.json({ok:true,id:kart.defaultEvent(req.learner,req.params.id)})));
   app.get(api+'/teacher/activities/:id/kart/events',requireTeacher,wrap((req,res)=>res.json({ok:true,events:kart.list(req.learner,req.params.id,true),courses:require('./learning-kart').courses})));

@@ -25,6 +25,7 @@ function allowedPath(method,raw){
   // Reject encodings and dot segments before Express can reinterpret a route.
   if(pathname.includes('%')||pathname.split('/').includes('..')||pathname.split('/').includes('.'))return false;
   if(require('./learning-chess-public-transport').route(method,pathname))return true;
+  if(require('./learning-kart-routes').publicRoute(method,pathname))return true;
   const direct=require('./learning-direct');if(pathname.startsWith('/api/v1/learning/direct/'))return method==='OPTIONS'?['GET','POST','PUT'].some(m=>direct.route(m,pathname)):!!direct.route(method,pathname);
   if(method==='GET'||method==='HEAD')return staticPaths.has(pathname)||learnerReads.test(pathname)||new RegExp(`^/learn/connect-info/${UUID}$`).test(pathname);
   if(method==='POST')return pathname==='/learn/connect/start'||launches.test(pathname)||learnerWrites.test(pathname);

@@ -14,7 +14,7 @@ export class Net extends EventTarget {
    if(m.t==='room')this.state='lobby';
    if(m.t==='start')this.state='loading';
    if(m.t==='mesh')this.state='racing';
-   if(m.t==='queued'){this.state='queued';this.dispatchEvent(new CustomEvent('error',{detail:{message:m.message}}));}
+   if(m.t==='queued'||m.t==='bench'){this.state='queued';this.dispatchEvent(new CustomEvent('error',{detail:{message:m.message}}));}
    this.dispatchEvent(new CustomEvent(m.t,{detail:m}));
   });}catch{this.dispatchEvent(new CustomEvent('error',{detail:{message:'Reopen the classroom race from the activity.'}}));}
  }

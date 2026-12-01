@@ -18,9 +18,10 @@ class LearningKart{
   // Restart never resumes a partially simulated race or invents its results.
   this.db.exec("UPDATE learning_kart_heats SET status='aborted' WHERE status IN ('lobby','loading','racing'); UPDATE learning_kart_seats SET status='dnf' WHERE status IN ('waiting','racing')");
   this.wss=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:false});
+  this.portal=new(require('./learning-kart-portal').KartPortal)(this);
   this.timer=setInterval(()=>this.tick(),1000);this.timer.unref();
  }
- activity(user,id,teacher=false){const a=this.learning.activity(user,id,teacher);if(!teacher)this.learning.writable(a);return a;}
+ activity(user,id,teacher=false){const a=this.learning.activity(user,id,teacher||user.kartTeacher===true);if(!teacher&&!user.kartTeacher)this.learning.writable(a);return a;}
  event(user,activityId,id,teacher=false){this.activity(user,activityId,teacher);const e=this.db.prepare('SELECT * FROM learning_kart_events WHERE id=? AND activity_id=?').get(id,activityId);if(!e)fail(404,'Race event not found.');return e;}
  list(user,id,teacher=false){this.activity(user,id,teacher);return this.db.prepare('SELECT * FROM learning_kart_events WHERE activity_id=? ORDER BY rowid DESC').all(id).map(e=>({...e,heat:this.heat(e.id),queued:this.queues.get(e.id)?.length||0,board:this.board(e.id)}));}
  heat(id){const h=this.db.prepare('SELECT * FROM learning_kart_heats WHERE event_id=? ORDER BY rowid DESC LIMIT 1').get(id);return h?{...h,seats:this.db.prepare('SELECT seat,alias,status,finish_ms FROM learning_kart_seats WHERE heat_id=? ORDER BY seat').all(h.id)}:null;}
@@ -56,34 +57,36 @@ class LearningKart{
  queue(e,m){const q=this.queues.get(e.id)||[];if(q.length>=64)fail(429,'Race queue is full.');q.push(m);this.queues.set(e.id,q);m.queued=e.id;this.queueStatus(e.id);}
  queueStatus(id){const q=this.queues.get(id)||[];q.forEach((m,i)=>this.send(m.ws,{t:'queued',position:i+1,message:'Queued for the next heat · position '+(i+1)}));}
  promote(r){const q=this.queues.get(r.event.id)||[];while(q.length&&r.status==='lobby'&&r.members.size<r.event.seats){const m=q.shift();m.queued=null;if(m.ws.readyState!==1)continue;try{this.authorize(m.activityId,m.token);this.seat(r,m);}catch{m.ws.close(1008,'Race connection unavailable');}}this.queueStatus(r.event.id);}
- start(r){if(r.status!=='lobby'||r.members.size<2)return;r.status='loading';r.loading=this.clock();this.db.prepare("UPDATE learning_kart_heats SET status='loading' WHERE id=?").run(r.id);for(const m of r.members.values())this.send(m.ws,{t:'start',code:r.event.id,you:m.seat,players:this.players(r),course:r.event.course,seed:0});}
+ start(r){if(r.status!=='lobby'||r.members.size<2)return;const taken=new Set();for(const m of r.members.values()){m.char=taken.has(m.char)?chars.find(c=>!taken.has(c)):m.char;taken.add(m.char);}r.status='loading';r.loading=this.clock();this.db.prepare("UPDATE learning_kart_heats SET status='loading' WHERE id=?").run(r.id);for(const m of r.members.values())this.send(m.ws,{t:'start',code:r.event.id,you:m.seat,players:this.players(r),course:r.event.course,seed:0});}
  send(ws,m){if(ws.readyState!==1)return;if(ws.bufferedAmount>65536){ws.close(1008,'Slow connection');return;}ws.send(JSON.stringify(m));}
- broadcast(r,m,except){for(const member of r.members.values())if(member!==except)this.send(member.ws,m);}
+ broadcast(r,m,except){for(const member of r.members.values())if(member!==except)this.send(member.ws,m);this.portal.broadcast(r,m);}
  room(r){for(const m of r.members.values())this.send(m.ws,{t:'room',you:m.seat,host:Math.min(...r.members.keys()),code:r.event.id,players:this.players(r),max:r.event.seats,countdown:-1});}
- authorize(id,token){if(!this.available())fail(423,'Racing temporarily unavailable.');const u=this.learning.direct.authorize(id,token);this.activity(u,id);return u;}
+ authorize(id,token){if(!this.available())fail(423,'Racing temporarily unavailable.');const u=this.portal.teacher(id,token,'play')||this.learning.direct.authorize(id,token);this.activity(u,id);return u;}
  upgrade(req,socket,head){const target=socketRoute.exec(req.url||'');if(!target||!this.available()||this.sockets.size>=128)return false;
   this.wss.handleUpgrade(req,socket,head,ws=>this.connect(ws,target[1]));return true;
  }
  connect(ws,activityId){
-  this.sockets.add(ws);let member=null,room=null;const authTimer=setTimeout(()=>ws.close(1008,'Authentication required'),5000);authTimer.unref();
+  this.sockets.add(ws);let member=null,room=null,watching=null;const authTimer=setTimeout(()=>ws.close(1008,'Authentication required'),5000);authTimer.unref();
   let count=0,window=this.clock();
   ws.on('error',()=>{});
   ws.on('message',(raw,isBinary)=>{
    try{
     if(this.clock()-window>=1000){window=this.clock();count=0;}if(++count>80||isBinary)fail(429,'Race packet limit.');
     const m=JSON.parse(raw);if(!m||typeof m!=='object'||Array.isArray(m))fail(400,'Invalid packet.');
+    if(watching){this.portal.watchMessage(watching,m);return;}
+    if(!member&&m.t==='watch'){watching=this.portal.watch(ws,activityId,m);clearTimeout(authTimer);return;}
     if(!member){
      if(m.t!=='auth'||!chars.includes(m.char))fail(401,'Private race connection required.');
      const user=this.authorize(activityId,m.token),e=this.event(user,activityId,m.eventId);room=this.rooms.get(e.id);
      if(!e.enabled)fail(409,'Event disabled.');
-     if([...this.rooms.values()].some(r=>[...r.members.values()].some(p=>p.userId===user.id))||[...this.queues.values()].some(q=>q.some(p=>p.userId===user.id)))fail(409,'Already connected to a classroom heat.');
-     member={ws,firstName:firstName(user.displayName),char:m.char,userId:user.id,token:m.token,activityId,last:this.clock()};
+     if(this.portal.hasPlayer(user.id)||[...this.rooms.values()].some(r=>[...r.members.values()].some(p=>p.userId===user.id))||[...this.queues.values()].some(q=>q.some(p=>p.userId===user.id)))fail(409,'Already connected to a classroom heat.');
+     member={ws,connectionId:crypto.randomUUID(),firstName:(user.kartTeacher?'Teacher ':'')+firstName(user.displayName),char:m.char,userId:user.id,token:m.token,activityId,last:this.clock()};
      if(!room)room=this.openRoom(e);clearTimeout(authTimer);
      if(room.status==='lobby'&&room.members.size<e.seats)this.seat(room,member);else this.queue(e,member);return;
     }
     this.authorize(activityId,member.token);member.last=this.clock();room=member.room;
     if(m.t==='ping'){this.send(ws,{t:'pong'});return;}
-    if(member.queued)fail(409,'Wait for your next heat.');
+    if(member.queued||member.benched)fail(409,'Wait for your next heat.');
     if(m.t==='ready'&&room.status==='loading'){
      member.ready=true;if([...room.members.values()].every(p=>p.ready))this.broadcast(room,{t:'mesh'});return;
     }
@@ -108,16 +111,17 @@ class LearningKart{
       if(p.c!==3||ms<10000||ms>1800000||ms>elapsed+3000||member.assisted)fail(400,'Finish is not eligible for standings.');
       member.done=true;this.db.prepare("UPDATE learning_kart_seats SET status='finished',finish_ms=? WHERE heat_id=? AND user_id=? AND finish_ms IS NULL").run(ms,room.id,member.userId);
      }
+     this.portal.pose(room,member.seat,p);
     }
     this.broadcast(room,{t:'data',from:member.seat,msg:p},member);
     if([...room.members.values()].every(p=>p.done))this.end(room,'finished');
    }catch{this.send(ws,{t:'error',message:'Race connection rejected. Reopen the classroom race or ask the teacher.'});ws.close(1008,'Race connection rejected');}
   });
-  ws.on('close',()=>{clearTimeout(authTimer);this.sockets.delete(ws);if(member){member.disconnected=true;if(!this.closed&&this.available())this.depart(member.room,member);}});
+  ws.on('close',()=>{clearTimeout(authTimer);this.sockets.delete(ws);if(watching)this.portal.watchers.delete(watching);if(member){member.disconnected=true;if(!this.closed&&this.available())this.depart(member.room,member);}});
  }
- depart(room,member){if(member.queued){const id=member.queued;this.queues.set(id,(this.queues.get(id)||[]).filter(m=>m!==member));member.queued=null;this.queueStatus(id);return;}if(room?.members.get(member.seat)!==member)return;room.members.delete(member.seat);if(!member.done)this.db.prepare("UPDATE learning_kart_seats SET status='dnf' WHERE heat_id=? AND user_id=?").run(room.id,member.userId);if(room.status==='lobby'){this.room(room);this.promote(room);}else if(['loading','racing'].includes(room.status)){this.broadcast(room,{t:'left',id:member.seat,why:'disconnected'});if(room.members.size<2)this.end(room,'aborted');}}
- end(r,status,rotate=true){if(this.rooms.get(r.event.id)!==r)return;r.status=status;this.rooms.delete(r.event.id);this.db.prepare('UPDATE learning_kart_heats SET status=? WHERE id=?').run(status,r.id);this.db.prepare("UPDATE learning_kart_seats SET status='dnf' WHERE heat_id=? AND status IN ('waiting','racing')").run(r.id);this.broadcast(r,{t:'ended',status,board:this.board(r.event.id)});for(const m of r.members.values())m.ws.close(1000,'Heat ended');if(rotate&&(this.queues.get(r.event.id)||[]).length){try{this.promote(this.openRoom(r.event));}catch{for(const m of this.queues.get(r.event.id)||[])m.ws.close(1008,'Heat capacity reached');this.queues.delete(r.event.id);}}}
- tick(){if(!this.available())return;for(const q of this.queues.values())for(const m of [...q]){if(m.disconnected){this.depart(null,m);continue;}try{this.authorize(m.activityId,m.token);if(this.clock()-m.last>15000)throw Error();}catch{m.ws.close(1008,'Race connection expired');}}for(const r of this.rooms.values()){for(const m of r.members.values()){if(m.disconnected){this.depart(r,m);continue;}try{this.authorize(m.activityId,m.token);if(this.clock()-m.last>15000)throw Error();}catch{m.ws.close(1008,'Race connection expired');}}if(r.status==='lobby'&&r.members.size>=2&&this.clock()-r.created>=this.lobbyWaitMs)this.start(r);if(r.status==='lobby'&&this.clock()-r.created>1800000||r.status==='loading'&&this.clock()-r.loading>120000||r.status==='racing'&&this.clock()-r.started>1800000)this.end(r,'aborted');}}
- close(){this.closed=true;clearInterval(this.timer);for(const ws of this.sockets)ws.terminate();this.wss.close();}
+ depart(room,member){if(this.portal.departBench(member))return;if(member.queued){const id=member.queued;this.queues.set(id,(this.queues.get(id)||[]).filter(m=>m!==member));member.queued=null;this.queueStatus(id);return;}if(room?.members.get(member.seat)!==member)return;room.members.delete(member.seat);if(!member.done)this.db.prepare("UPDATE learning_kart_seats SET status='dnf' WHERE heat_id=? AND user_id=?").run(room.id,member.userId);if(room.status==='lobby'){if(!room.members.size){this.end(room,'aborted');return;}this.room(room);this.promote(room);}else if(['loading','racing'].includes(room.status)){this.broadcast(room,{t:'left',id:member.seat,why:'disconnected'});if(room.members.size<2)this.end(room,'aborted');}}
+ end(r,status,rotate=true){if(this.rooms.get(r.event.id)!==r)return;r.status=status;this.portal.ended(r,status);this.rooms.delete(r.event.id);this.db.prepare('UPDATE learning_kart_heats SET status=? WHERE id=?').run(status,r.id);this.db.prepare("UPDATE learning_kart_seats SET status='dnf' WHERE heat_id=? AND status IN ('waiting','racing')").run(r.id);this.broadcast(r,{t:'ended',status,board:this.board(r.event.id)});for(const m of r.members.values())m.ws.close(1000,'Heat ended');if(rotate&&(this.queues.get(r.event.id)||[]).length){try{this.promote(this.openRoom(r.event));}catch{for(const m of this.queues.get(r.event.id)||[])m.ws.close(1008,'Heat capacity reached');this.queues.delete(r.event.id);}}}
+ tick(){if(!this.available())return;this.portal.tick();for(const q of this.queues.values())for(const m of [...q]){if(m.disconnected){this.depart(null,m);continue;}try{this.authorize(m.activityId,m.token);if(this.clock()-m.last>15000)throw Error();}catch{m.ws.close(1008,'Race connection expired');}}for(const r of this.rooms.values()){for(const m of r.members.values()){if(m.disconnected){this.depart(r,m);continue;}try{this.authorize(m.activityId,m.token);if(this.clock()-m.last>15000)throw Error();}catch{m.ws.close(1008,'Race connection expired');}}if(r.status==='lobby'&&r.members.size>=2&&this.clock()-r.created>=this.lobbyWaitMs)this.start(r);if(r.status==='lobby'&&this.clock()-r.created>1800000||r.status==='loading'&&this.clock()-r.loading>120000||r.status==='racing'&&this.clock()-r.started>1800000)this.end(r,'aborted');}}
+ close(){this.closed=true;clearInterval(this.timer);for(const ws of this.sockets)ws.terminate();this.portal.close();this.wss.close();}
 }
 module.exports={LearningKart,socketRoute,courses};

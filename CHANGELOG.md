@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Add `/learn/mariokart` for teacher race monitoring, read-only live game viewing,
+  queue reorder/remove/re-add, teacher play tickets and opt-in reduced leaderboards.
+  Teacher assets remain private and sessions are revalidated during socket use.
+
 - Add private Mario Kart 64 multiplayer and ungraded SCORM build tooling:
   automatic four-player heats, assignment-scoped queues/rotation, reported
   standings and solo fallback. Assets stay outside Git; live acceptance is pending.

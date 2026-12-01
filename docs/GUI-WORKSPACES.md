@@ -2,6 +2,11 @@
 
 ## Classroom progress
 
+The authenticated [Mario Kart race desk](MARIO-KART-MULTIPLAYER.md) at
+`/learn/mariokart` owns race monitoring, live spectating, queue controls, teacher
+play and opt-in racing leaderboards. It links back to the shared teacher workspace
+and uses its existing class/assignment authority. It has no grading or AV actions.
+
 The [Teacher portal](TEACHER-PORTAL.md) at `/learn` owns teacher
 navigation and one shared class selection: Overview, Assignments, Submissions &
 grading, Discussions, Classroom, Classes & accounts, administrator Setup and Audit.

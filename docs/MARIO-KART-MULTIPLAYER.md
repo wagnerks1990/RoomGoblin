@@ -5,6 +5,58 @@ The standalone game has no questions, CFU overlay, grade writes or completion
 reporting. Existing CFU packages are preserved. All game assets remain local in
 the SCO. RoomGoblin supplies private matchmaking, relay and reported standings.
 
+## Teacher race desk
+
+The dedicated authenticated workspace is `/learn/mariokart`, linked from `/learn`.
+Select an owned class/game connection to monitor current grids, waiting queues,
+connected available drivers, race counts, finishes, wins, podiums, DNFs and best
+times. The page refreshes every three seconds without replacing event-setup drafts.
+All monitoring APIs recheck class ownership and teacher capability.
+
+Teachers can move a waiting driver up/down, remove that driver to **Available online
+players**, and add that connected driver back to a heat/queue. Removal keeps the
+socket connected and prevents automatic requeue from undoing the teacher's action.
+Offline browsers cannot be forced into a race. Running grids are not reordered.
+These changes are audited and subject to the normal freeze/mutation controls.
+
+**Join this event & play** opens the same game and queue for the teacher. A private
+play ticket is bound to the real enabled teacher account, owned assignment and
+current native login session. It expires after four hours or earlier when that
+session/account/capability is revoked. It does not create a student account, grant
+control-plane access through the socket or write a grade. Tickets never enter URLs.
+
+**Watch live race** opens actual game graphics with all karts driven exclusively
+by relayed poses. Spectators occupy no racing seat and cannot send gameplay or
+start packets. Teacher watch tickets have separate read-only scope, the same
+session revocation boundary and a maximum of 16 simultaneous watchers. The initial
+snapshot contains the latest bounded pose per active seat; item events then arrive
+live. Teacher assets/pages stay off the isolated public student gateway.
+
+The game assets for teacher play/watch are a separate private persistent tree,
+installed from the reviewed package rather than committed to Git:
+
+```bash
+python3 tools/install-kart-assets.py /private/path/reviewed-game.zip /opt/classroom-hub/data
+```
+
+The installer validates game-only paths, file limits and symlinks, stages a new
+version atomically, applies application/group read permissions and refuses to
+overwrite differing existing assets. Include this added tree in operational backup
+capacity planning. SCORM still carries its own complete game assets.
+
+**Publish read-only leaderboard** opts an event into
+`/mariokart/leaderboard?event=<event UUID>` on the already configured student origin.
+The page updates every five seconds and shows the event title, reduced aliases and
+racing stats only. It contains no participant IDs, private tokens, answers or grades.
+Unpublish, event disable, assignment closure, owner revocation or disabled direct
+access removes the projection. No new tunnel routes or administrator Access changes
+are required; `/learn/mariokart` remains on the protected teacher origin.
+
+Focused portal regressions: `node --test test/learning-kart-portal.test.js` and
+`py -3.11 test/kart-portal-browser.py <built-source> <reports>`. Browser tests use
+synthetic loopback sessions, actual spectator WebGL rendering, queue changes,
+leaderboard publication and a teacher joining the player queue.
+
 ## Automatic play
 
 Choose **Play multiplayer**. The game enrolls privately in its configured

@@ -24,6 +24,7 @@ function start(multiplayer){
  else $('#kart-solo')?.click();
 }
 $('#multiplayer').onclick=()=>start(true);$('#solo-start').onclick=()=>start(false);
+if(window.ROOMGOBLIN_KART?.teacher)addEventListener('load',()=>start(true));
 $('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('#track').requestFullscreen();}catch{$('#lms-status').textContent='Fullscreen is unavailable in this LMS frame. Use a separate window.';}};
 $('#save').onclick=()=>{pause();if(!save()){$('#lms-status').textContent='Connection progress could not be saved. Keep this window open and retry.';return;}if(initialized&&!finished&&String(call('LMSFinish',''))==='true')finished=true;$('#lms-status').textContent='Connection progress saved. No grade or question score was sent.';};
 addEventListener('message',e=>{if(e.source!==$('#game').contentWindow||e.data?.type!=='kart-ready')return;$('#game-status').textContent='Game loaded · up to 4 online drivers';if(document.hidden||!$('#overlay').hidden)pause();else resume();});
