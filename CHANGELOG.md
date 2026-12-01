@@ -5,6 +5,12 @@
 
 ## Unreleased
 
+- Add opt-in `/learn/chess-public` for testing deployed chess without re-uploading
+  SCORM. First/last names are recorded privately with a separate browser bearer;
+  shared game components, saved games and reduced public names remain isolated
+  from Schoology identity, grades and teacher controls. Administrators can disable
+  access or revoke a participant without deleting game history.
+
 - Extend chess with private finished-game replay/export, saved bounded engine
   evidence and legal retry practice; add Black-side computer games while preserving
   legacy owners and history. Add expanded original lessons, spaced review, teacher

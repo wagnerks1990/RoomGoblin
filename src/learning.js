@@ -174,7 +174,30 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   const wrap=fn=>async(req,res,next)=>{try{await fn(req,res,next);}catch(e){res.status(e.status||500).json({ok:false,error:e.status?e.message:"Learning service could not complete the request."});}};
   const teacher=u=>u.profileId!=="learning-student"&&(hasCapability(u,"*")||hasCapability(u,"classroom.control"));
   learning.teacherCapability=teacher;
+  const chessPublic=new(require('./learning-chess-public').ChessPublic)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessPublic=chessPublic;
   const api="/api/v1/learning";
+  const publicChessTransport=require('./learning-chess-public-transport');
+  app.use(rateLimit({windowMs:60000,limit:180,standardHeaders:true,legacyHeaders:false,skip:req=>!req.path.startsWith(publicChessTransport.prefix)}));
+  app.post(publicChessTransport.prefix+'/join',rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false}));
+  app.use(wrap((req,res,next)=>{
+    let normalized;try{normalized=require('node:path').posix.normalize(decodeURIComponent(req.path).replace(/\\/g,'/'));}catch{return next();}
+    const applies=normalized.startsWith(publicChessTransport.page)||normalized.startsWith(publicChessTransport.prefix);
+    if(!applies)return next();
+    const target=normalized===req.path?publicChessTransport.route(req.method,req.path):null;
+    if(!target)return res.sendStatus(404);
+    res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
+    if(target.file)return publicDir?res.sendFile(require('node:path').join(publicDir,target.file)):res.sendStatus(404);
+    if(target.action==='config')return res.json({ok:true,...chessPublic.config()});
+    if(req.get('x-roomgoblin-learning')!=='1')fail(403,'Chess request header required.');
+    const origin=req.get('origin');if(origin){try{if(new URL(origin).host.toLowerCase()!==String(req.get('host')).toLowerCase())throw Error();}catch{fail(403,'Cross-site chess request blocked.');}}
+    if(req.method!=='GET'&&(freezeRequested()||reviewOptions.isStopping?.()))fail(423,'Public chess is temporarily unavailable.');
+    if(target.action==='join')return res.json({ok:true,...chessPublic.join(req.body)});
+    const authorization=String(req.get('authorization')||'');if(!/^RoomGoblin-Chess [a-f0-9]{64}$/.test(authorization))fail(401,'A private chess connection is required.');
+    const token=authorization.slice('RoomGoblin-Chess '.length);
+    if(target.action==='resume')return res.json({ok:true,...chessPublic.resume(token)});
+    const identity=chessPublic.authorize(token);req.chessPublicLearner=identity.user;
+    req.url=api+'/activities/'+identity.activityId+target.suffix+(req.url.includes('?')?req.url.slice(req.url.indexOf('?')):'');next();
+  }));
   // Read-only signage projection: names are reduced, no assignment or learner credentials.
   const chessDisplayLimit=rateLimit({windowMs:60000,limit:180,standardHeaders:true,legacyHeaders:false});
   app.get('/api/v1/chess/leaderboard',chessDisplayLimit,wrap((req,res)=>{
@@ -210,7 +233,7 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   });
   // The single operator workspace is served directly, without a directory redirect.
   if(publicDir)app.get(['/learn','/learn/','/learn/index.html'],rateLimit({windowMs:60000,limit:120,standardHeaders:true,legacyHeaders:false}),(req,res)=>isPublicRequest(req)?res.sendStatus(404):res.sendFile(require('node:path').join(publicDir,'index.html')));
-  const requireLearning=(req,res,next)=>{const u=req.directLearner||requestUser(req);if(!store.authEnabled()||!u||isPublicRequest(req)&&!req.directLearner&&(!u.learningSso||u.profileId!=='learning-student'))return res.status(401).json({ok:false,error:isPublicRequest(req)?'Reopen the signed Schoology connection.':'Sign in to your assigned RoomGoblin account.'});if(!teacher(u)&&!hasCapability(u,"learning.participate"))return res.status(403).json({ok:false,error:"Learning access is not enabled."});req.learner=u;res.setHeader("Cache-Control","no-store");next();};
+  const requireLearning=(req,res,next)=>{const u=req.chessPublicLearner||req.directLearner||requestUser(req);if(!store.authEnabled()||!u||isPublicRequest(req)&&!req.chessPublicLearner&&!req.directLearner&&(!u.learningSso||u.profileId!=='learning-student'))return res.status(401).json({ok:false,error:isPublicRequest(req)?'Reopen the signed Schoology connection.':'Sign in to your assigned RoomGoblin account.'});if(!teacher(u)&&!hasCapability(u,"learning.participate"))return res.status(403).json({ok:false,error:"Learning access is not enabled."});req.learner=u;res.setHeader("Cache-Control","no-store");next();};
   const requireTeacher=(req,res,next)=>teacher(req.learner)?next():res.status(403).json({ok:false,error:"Teacher access required."});
   const requireAdministrator=(req,res,next)=>hasCapability(req.learner,"*")?next():res.status(403).json({ok:false,error:"Administrator access required."});
   // This bearer-only data plane never authenticates a native cookie. Rewrite
@@ -283,6 +306,10 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
     }next();
   });
   app.put(api+'/teacher/activities/:id/direct-settings',requireTeacher,wrap((req,res)=>{learning.activity(req.learner,req.params.id,true);if(typeof req.body.enabled!=='boolean'||req.body.enabled&&!store.hasSecret(direct.key(req.params.id)))fail(400,'Download an API package before enabling this connection.');store.tx(()=>{store.setPreference(direct.key(req.params.id),{...direct.settings(req.params.id),enabled:req.body.enabled});learning.event(req.learner,req.params.id,'direct.settings',req.params.id,{enabled:req.body.enabled});});res.json({ok:true});}));
+  app.get(api+'/teacher/chess-public',requireAdministrator,wrap((req,res)=>res.json({ok:true,...chessPublic.configuration(req.learner)})));
+  app.put(api+'/teacher/chess-public',requireAdministrator,wrap((req,res)=>res.json({ok:true,...chessPublic.configure(req.learner,req.body)})));
+  app.get(api+'/teacher/chess-public/participants',requireAdministrator,wrap((req,res)=>res.json({ok:true,...chessPublic.participants(req.learner,{after:req.query.after})})));
+  app.post(api+'/teacher/chess-public/participants/:userId/revoke',requireAdministrator,wrap((req,res)=>res.json({ok:true,...chessPublic.revoke(req.learner,req.params.userId)})));
   // The chess queue is global, while each move uses the caller's own assignment.
   app.get(api+'/activities/:id/chess/adaptive',wrap((req,res)=>res.json({ok:true,profile:adaptive.profile(req.learner,req.params.id)})));
   app.get(api+'/teacher/classes/:id/chess/adaptive',requireTeacher,wrap((req,res)=>res.json({ok:true,profile:adaptive.profile(req.learner,chess.teacherActivity(req.learner,req.params.id),{teacher:true})})));
