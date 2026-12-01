@@ -51,10 +51,11 @@ const AdmZip=require('adm-zip'),path=require('node:path');
   await ui.locator('#computer').click();await ui.locator('#board.is-interactive').waitFor();
   const initial=f.store.db.prepare("SELECT id,revision,moves_json FROM learning_chess_matches WHERE mode='computer'").get();assert.deepEqual(JSON.parse(initial.moves_json),[]);
   // Observe the actual packaged module without changing the renderer or service.
+  let firstPresentation;const presentationStarted=new Promise(resolve=>firstPresentation=resolve);await page.exposeBinding('testFirstPresentation',()=>firstPresentation());
   await frame.evaluate(async()=>{
    const {ChessCinema}=await import('./cinematic/view.js');window.presented=[];
    const original=ChessCinema.prototype.presentPosition;
-   ChessCinema.prototype.presentPosition=function(match,next,move){window.testCinema=this;const result=original.call(this,match,next,move);if(move)presented.push(move);return result;};
+   ChessCinema.prototype.presentPosition=function(match,next,move){window.testCinema=this;const result=original.call(this,match,next,move);if(move)presented.push(move);if(this.animation&&this.presentationQueue)window.testFirstPresentation();return result;};
   });
   await ui.locator('#cinematic').click();await ui.locator('#cinematic[aria-pressed="true"]').waitFor();
   await ui.locator('#camera-controls summary').click();await ui.locator('#camera-preset').selectOption('overhead');
@@ -64,8 +65,13 @@ const AdmZip=require('adm-zip'),path=require('node:path');
    const uv=await frame.evaluate(square=>{const c=testCinema,p=c.camera.position.clone().set(square.charCodeAt(0)-100.5,0.04,3.5-(Number(square[1])-1)).project(c.camera);return {x:(p.x+1)/2,y:(1-p.y)/2};},square);
    const box=await ui.locator('.cinema-host canvas').boundingBox();await page.mouse.click(box.x+box.width*uv.x,box.y+box.height*uv.y);
   };
+  // Hold browser animation time while checking intermediate input. Software GPU
+  // rendering can otherwise finish both animations during the protocol roundtrips
+  // needed to scroll, project and click, correctly allowing a new move afterward.
+  const controlledTime=Date.now();await page.clock.install({time:controlledTime});await page.clock.pauseAt(controlledTime+1000);
   await clickSquare('e2');await clickSquare('e4');
-  await frame.waitForFunction(()=>testCinema.animation&&testCinema.presentationQueue);
+  let presentationTimeout;try{await Promise.race([presentationStarted,new Promise((_,reject)=>{presentationTimeout=setTimeout(()=>reject(Error('Atomic computer presentation did not start.')),20000);})]);}finally{clearTimeout(presentationTimeout);}
+  assert.equal(await frame.evaluate(()=>!!testCinema.animation&&!!testCinema.presentationQueue),true);
   const confirmed=f.store.db.prepare('SELECT revision,moves_json FROM learning_chess_matches WHERE id=?').get(initial.id);
   const moves=JSON.parse(confirmed.moves_json);assert.equal(confirmed.revision,initial.revision+1);assert.equal(moves.length,2);assert.equal(moves[0],'e2e4');
   assert.equal(await frame.evaluate(()=>testCinema.animation.moving.userData.token),'P');
@@ -78,6 +84,7 @@ const AdmZip=require('adm-zip'),path=require('node:path');
   await page.waitForFunction(()=>Number(values['cmi.core.score.raw'])===20);
   assert.equal(await ui.locator('#grade').textContent(),'1 / 5 moves');
   pass('Participation score reflects the single server-confirmed learner move before visual presentation finishes');
+  await page.clock.resume();
   await frame.waitForFunction(()=>presented.length===2&&!testCinema.animation&&!testCinema.presentationQueue,{},{timeout:25000});
   assert.deepEqual(await frame.evaluate(()=>presented),moves);assert.equal(movePosts,1);
   const expected=play(START,moves.slice(0,-1),moves.at(-1)).fen.split(' ')[0];
