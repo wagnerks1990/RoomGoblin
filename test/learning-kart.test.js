@@ -96,3 +96,7 @@ test('default student event is max four players, scoped, idempotent and cannot o
  const event=f.learning.kart.list(f.admin,f.activityId,true)[0];assert.equal(event.seats,4);assert.equal(event.course,'luigi');
  await f.action(event.id,'disable');assert.equal((await f.rawRequest(null,path,'POST',{},headers)).status,409);
 });
+test('Schoology surname-first names expose only given name in room aliases',async t=>{
+ const f=await setup(t),event=await f.create(),ws=await f.socket(await f.enroll('PRIVATE-SURNAME, Given Middle'),event);
+ const room=await f.wait(ws,'room');assert.equal(room.players[0].name,'Given · P1');assert(!JSON.stringify(f.learning.kart.list(f.admin,f.activityId,true)).includes('PRIVATE-SURNAME'));
+});

@@ -53,7 +53,7 @@
  button.onclick=()=>{automatic=false;waiting=false;showRaces();};
  solo.onclick=()=>{if(!canContinuePlaying()){say('Choose Play multiplayer or Play solo to begin.');return;}automatic=false;waiting=false;stop('Solo play selected. No grade is sent.');selected=null;continuePlaying();$('#game').src='game/index.html?graphics=240&3d=2d';};
  const matchTimer=setInterval(autoMatch,3000);
- window.RoomGoblinKart={get active(){return active;},match(){automatic=true;retryAt=0;autoMatch();},stop,open(options,receive){
+ window.RoomGoblinKart={get active(){return active;},match(){automatic=true;retryAt=0;if(!configured()){say('Multiplayer requires a RoomGoblin connection file. This template can play solo.');return;}autoMatch();},stop,open(options,receive){
   if(!selected||!identity||mode!=='graded'||!canContinuePlaying()||options.course!==selected.course||options.mode!=='vs')throw Error('Private race selection required.');
   stop();active=true;waiting=false;
   const url=new URL(cfg.origin);url.protocol=url.protocol==='https:'?'wss:':'ws:';url.pathname='/api/v1/learning/direct/activities/'+cfg.activityId+'/kart/socket';

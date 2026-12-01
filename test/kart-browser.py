@@ -19,6 +19,10 @@ def qa(path, post=False):
 try:
  with sync_playwright() as pw:
   browser = pw.chromium.launch(channel='msedge', headless=True, args=['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'])
+  preview=browser.new_context();p=preview.new_page();p.route('**/kart-config.js',lambda route:route.fulfill(status=200,content_type='application/javascript',body='window.ROOMGOBLIN_KART=null;'))
+  p.goto(base);p.locator('#multiplayer').click();assert 'requires a RoomGoblin connection file' in p.locator('#lms-status').inner_text();assert qa('state')['participants']==0
+  p.locator('#kart-solo').click();p.wait_for_function("document.querySelector('#game').contentWindow.__game",timeout=90000);preview.close()
+  results.append({'test':'Unconfigured template explains setup and supports solo with zero participant registrations','passed':True})
   pages=[]
   for index in range(4):
    ctx=browser.new_context(viewport={'width':1200,'height':950})

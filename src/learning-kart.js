@@ -8,6 +8,7 @@ const courses=['luigi','moomoo','koopa','kalimari','toad','frappe','choco','mari
 const chars=['mario','luigi','peach','toad','yoshi','donkeykong','wario','bowser'];
 const items=['banana','banana_bunch','green_shell','triple_green_shell','red_shell','triple_red_shell','blue_shell','mushroom','double_mushroom','triple_mushroom','super_mushroom','star','boo','thunder_bolt','fake_item_box'];
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
+const firstName=value=>{const name=String(value||'Driver').trim();return (name.includes(',')?name.slice(name.indexOf(',')+1).trim():name).split(/\s+/)[0].slice(0,30)||'Driver';};
 class LearningKart{
  constructor(learning,{available=()=>true,clock=Date.now}={}){
   this.learning=learning;this.db=learning.db;this.available=available;this.clock=clock;this.lobbyWaitMs=15000;this.rooms=new Map();this.queues=new Map();this.sockets=new Set();
@@ -76,7 +77,7 @@ class LearningKart{
      const user=this.authorize(activityId,m.token),e=this.event(user,activityId,m.eventId);room=this.rooms.get(e.id);
      if(!e.enabled)fail(409,'Event disabled.');
      if([...this.rooms.values()].some(r=>[...r.members.values()].some(p=>p.userId===user.id))||[...this.queues.values()].some(q=>q.some(p=>p.userId===user.id)))fail(409,'Already connected to a classroom heat.');
-     member={ws,firstName:String(user.displayName||'Driver').trim().split(/[\s,]+/)[0].slice(0,30),char:m.char,userId:user.id,token:m.token,activityId,last:this.clock()};
+     member={ws,firstName:firstName(user.displayName),char:m.char,userId:user.id,token:m.token,activityId,last:this.clock()};
      if(!room)room=this.openRoom(e);clearTimeout(authTimer);
      if(room.status==='lobby'&&room.members.size<e.seats)this.seat(room,member);else this.queue(e,member);return;
     }
