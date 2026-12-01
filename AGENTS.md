@@ -1,3 +1,12 @@
+## Public chess browser testing
+
+Read `docs/CHESS-PUBLIC.md`. Public chess is explicitly administrator-enabled and
+uses a separate synthetic learning scope and private bearer, never direct SCORM
+credentials, native cookies or name-based account recovery. Names are unverified
+attribution; public projections reduce surnames. Preserve exact public page/asset
+and chess-only API allowlists, fresh disable/revoke checks, and teacher-only full
+name records. Browser play does not authorize grades, attendance or room effects.
+
 ## Chess roadmap continuation
 
 Read `docs/CHESS-ROADMAP-STATUS.md`, `docs/CHESS-COMPLETED-REVIEW.md`,

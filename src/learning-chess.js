@@ -135,6 +135,7 @@ class ChessMatches {
  }
  teacher(user){return !!user&&!user.directParticipant&&user.profileId!=='learning-student'&&this.learning.teacherCapability?.(user);}
  authorize(user,activityId,write=false,{teacher=false}={}){
+  if(this.learning.chessPublic?.isParticipant(user?.id))this.learning.chessPublic.assertParticipant(user.id,activityId);
   const a=this.learning.activity(user,activityId,teacher);
   if(a.template_id!=='scorm-connector-v1')error(409,'Use a SCORM assignment for chess.');
   if(write)this.learning.writable(a);

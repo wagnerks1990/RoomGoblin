@@ -7,6 +7,10 @@ creates an isolated participant with a private bearer saved in LMS suspend data.
 Reported names never verify identity, authorize attendance or merge accounts.
 Different assignments can therefore give one human separate leaderboard entries.
 
+Administrators may separately enable [public name-only chess](CHESS-PUBLIC.md)
+at `/learn/chess-public`. Its private browser connection is independent of SCORM,
+self-reported names are not verified identity, and no LMS grades are reported.
+
 ## Play, resume and clocks
 
 The shared board supports dragging, native touch, tap and keyboard play, with the
