@@ -21,7 +21,7 @@ function registerKartPages(app,{learning,kart,publicDir,requestUser,isPublicRequ
 }
 function registerKartApi(app,{api,learning,kart,requireTeacher,wrap}){
  const prefix=api+'/teacher/activities/:id/kart';
- app.get(api+'/teacher/kart',requireTeacher,wrap((req,res)=>{const activities=[];for(const c of learning.portal.catalog(req.learner))for(const a of learning.db.prepare("SELECT id,title FROM learning_activities WHERE class_id=? AND template_id='scorm-connector-v1' ORDER BY created_at DESC").all(c.id))activities.push({...a,classId:c.id,classTitle:c.title});res.json({ok:true,activities});}));
+ app.get(api+'/teacher/kart',requireTeacher,wrap((req,res)=>{const activities=[];for(const c of learning.portal.catalog(req.learner))for(const a of learning.db.prepare("SELECT id,title,(SELECT COUNT(*) FROM learning_kart_events e WHERE e.activity_id=learning_activities.id) eventCount FROM learning_activities WHERE class_id=? AND template_id='scorm-connector-v1' ORDER BY created_at DESC").all(c.id))activities.push({...a,classId:c.id,classTitle:c.title});activities.sort((a,b)=>b.eventCount-a.eventCount||a.title.localeCompare(b.title));res.json({ok:true,activities});}));
  app.get(prefix+'/monitor',requireTeacher,wrap((req,res)=>res.json({ok:true,...kart.portal.monitor(req.learner,req.params.id)})));
  app.post(prefix+'/default-event',requireTeacher,wrap((req,res)=>res.json({ok:true,id:kart.defaultEvent(req.learner,req.params.id)})));
  app.post(prefix+'/credential',requireTeacher,wrap((req,res)=>res.json({ok:true,...kart.portal.credential(req.learner,req.params.id,req.body.role),origin:learning.platform.settings().publicOrigin})));

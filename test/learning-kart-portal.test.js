@@ -17,7 +17,7 @@ async function setup(t,seats=2){
 }
 test('race portal and private assets require teacher login; student gateway exposes only opt-in board paths',async t=>{
  const f=await setup(t);for(const user of [null,f.a]){const r=await fetch(f.base+'/learn/mariokart',{redirect:'manual',headers:user?{cookie:f.cookies[user.id]}:{}});assert.equal(r.status,302);}
- assert.equal((await f.rawRequest(f.admin,'/learn/mariokart')).status,200);
+ assert.equal((await f.rawRequest(f.admin,'/learn/mariokart')).status,200);f.learning.portal.createAssignment(f.admin,f.classId,{title:'Unrelated SCORM',points:50});const catalog=await f.rawRequest(f.admin,'/api/v1/learning/teacher/kart');assert.equal(catalog.body.activities[0].id,f.id);
  assert.equal((await f.call('/monitor','GET',undefined,f.a)).status,403);
  assert.equal(allowedPath('GET','/learn/mariokart'),false);assert.equal(allowedPath('GET','/learn/mariokart/watch'),false);assert.equal(allowedPath('GET','/learn/mariokart/game/index.html'),false);
  assert.equal(allowedPath('GET','/mariokart/leaderboard'),true);assert.equal(allowedPath('POST','/api/v1/mariokart/leaderboard/'+f.event),false);
