@@ -24,7 +24,7 @@ test('race portal and private assets require teacher login; student gateway expo
  const config=await f.rawRequest(f.admin,'/learn/mariokart/play/kart-config.js?activity='+f.id);assert.equal(config.status,200);assert(config.body.toString().includes('"teacher":true'));assert(!config.body.toString().includes('enrollmentKey'));
 });
 test('teacher joins the real player queue with a session-bound play ticket, without student enrollment or admin authority on the socket',async t=>{
- const f=await setup(t),token=await f.credential('play'),ws=await f.connect(token);const room=await f.wait(ws,'room');assert(room.players[0].name.startsWith('Teacher '));
+ const f=await setup(t),token=await f.credential('play');assert.equal(await f.credential('play'),token);assert.notEqual(await f.credential('watch'),token);const ws=await f.connect(token);const room=await f.wait(ws,'room');assert(room.players[0].name.startsWith('Teacher '));
  assert.equal(f.learning.db.prepare('SELECT COUNT(*) n FROM learning_direct_participants WHERE activity_id=?').get(f.id).n,0);
  assert.equal((await f.call('/monitor')).body.events[0].players.length,1);
  f.store.deleteSession(f.cookies[f.admin.id].split('=')[1]);ws.send(JSON.stringify({t:'ping'}));await f.wait(ws,'error');

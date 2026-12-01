@@ -11,8 +11,10 @@ class KartPortal{
   const session=this.db.prepare('SELECT id FROM user_sessions WHERE id=? AND user_id=? AND expires_at>?').get(user.sessionId||'',user.id,new Date(this.kart.clock()).toISOString());
   if(!session)fail(401,'Sign in to the teacher portal again.');
   for(const [key,t] of this.tickets)if(t.expires<=this.kart.clock())this.tickets.delete(key);
+  const existing=[...this.tickets.values()].find(t=>t.userId===user.id&&t.sessionId===session.id&&t.activityId===id&&t.role===role&&t.expires>this.kart.clock()+3600000);
+  if(existing)return {token:existing.token,expiresAt:new Date(existing.expires).toISOString()};
   if(this.tickets.size>=256)fail(429,'Teacher connection capacity reached.');
-  const token=crypto.randomBytes(32).toString('hex');this.tickets.set(hash(token),{userId:user.id,sessionId:session.id,activityId:id,role,expires:this.kart.clock()+4*3600000});
+  const token=crypto.randomBytes(32).toString('hex');this.tickets.set(hash(token),{token,userId:user.id,sessionId:session.id,activityId:id,role,expires:this.kart.clock()+4*3600000});
   return {token,expiresAt:new Date(this.kart.clock()+4*3600000).toISOString()};
  }
  teacher(id,token,role){
