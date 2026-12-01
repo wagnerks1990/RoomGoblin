@@ -49,7 +49,7 @@ async function probeStudentGateway(origin){
  const check=path=>new Promise(resolve=>{const request=http.get({host:'127.0.0.1',port:3030,path,headers:{Host:host,'X-Forwarded-Proto':'https'}},response=>{response.resume();response.on('end',()=>resolve(response.statusCode));});request.setTimeout(3000,()=>request.destroy());request.on('error',()=>resolve(0));});
  return await check('/api/v1/learning/me')===401&&await check('/controller/')===404&&await check('/learn/sdk/roomgoblin-scorm.js')===200;
 }
-function createStudentGateway({app,store,allowLoopbackHttp=false,isStopping=()=>false,clock=Date.now}){
+function createStudentGateway({app,store,allowLoopbackHttp=false,isStopping=()=>false,clock=Date.now,kart=null}){
   const buckets=new Map();
   const deny=(res,status,message)=>{publicHeaders(res);res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:false,error:message}));};
   const server=http.createServer((req,res)=>{
@@ -79,7 +79,13 @@ function createStudentGateway({app,store,allowLoopbackHttp=false,isStopping=()=>
   });
   server.headersTimeout=10000;server.requestTimeout=30000;server.keepAliveTimeout=5000;
   server.maxRequestsPerSocket=100;
-  server.on('upgrade',(_req,socket)=>{socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');});
+  server.on('upgrade',(req,socket,head)=>{
+    const origin=publicOrigin(store),peer=String(req.socket.remoteAddress||'');
+    const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(peer);
+    // No native control sockets, query tokens, alternate paths, or main-host alias.
+    if(!isStopping()&&origin&&local&&req.headers.host?.toLowerCase()===new URL(origin).host&&(allowLoopbackHttp||req.headers['x-forwarded-proto']==='https')&&require('./learning-kart').socketRoute.test(req.url||'')&&kart?.upgrade(req,socket,head))return;
+    socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+  });
   return server;
 }
 module.exports={SETTINGS,publicOrigin,chessMainOrigin,allowedPath,isPublicRequest,createStudentGateway,probeStudentGateway};

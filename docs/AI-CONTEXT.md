@@ -1,3 +1,7 @@
+For standalone Mario Kart 64, read [Mario Kart multiplayer](MARIO-KART-MULTIPLAYER.md).
+Preserve four-player VS limits, private assignment bearers, queues, gateway isolation
+and no grades/questions. Finishes are client reports; assets stay outside Git.
+
 For Chess Arena behavior and remaining LMS acceptance, read [Chess Arena](CHESS-ARENA.md).
 Keep server-owned legal moves/results, account-based global multiplayer standings,
 separate computer/solo statistics, first-name/last-initial public rankings and class-authorized

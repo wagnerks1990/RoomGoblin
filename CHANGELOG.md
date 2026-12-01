@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Add private Mario Kart 64 multiplayer and ungraded SCORM build tooling:
+  automatic four-player heats, assignment-scoped queues/rotation, reported
+  standings and solo fallback. Assets stay outside Git; live acceptance is pending.
+
 - Add opt-in `/learn/chess-public` for testing deployed chess without re-uploading
   SCORM. First/last names are recorded privately with a separate browser bearer;
   shared game components, saved games and reduced public names remain isolated

@@ -8837,7 +8837,7 @@ const server = http.createServer((req,res)=>{
   }
   app(req,res);
 });
-const studentGateway=createStudentGateway({app,store:dbStore,isStopping:()=>shutdownRequested||fullExportFreeze.requested});
+const studentGateway=createStudentGateway({app,store:dbStore,kart:learningRuntime.kart,isStopping:()=>shutdownRequested||fullExportFreeze.requested});
 studentGateway.on('error',()=>console.warn('Student gateway unavailable; local classroom control is unaffected.'));
 studentGateway.listen(3030,'127.0.0.1');
 const wss = new WebSocketServer({ noServer: true, maxPayload: WS_MAX_PAYLOAD_BYTES });
