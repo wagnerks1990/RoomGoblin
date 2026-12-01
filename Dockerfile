@@ -107,8 +107,9 @@ COPY VERSION ./VERSION
 COPY src ./src
 # Exercise the actual shipped engine under the same bounded adapter as gameplay.
 COPY test/learning-chess-stockfish-native.test.js ./test/learning-chess-stockfish-native.test.js
+COPY test/helpers/learning-fixture.js ./test/helpers/learning-fixture.js
 RUN ROOMGOBLIN_TEST_NATIVE_STOCKFISH=1 node --test test/learning-chess-stockfish-native.test.js \
- && rm /app/test/learning-chess-stockfish-native.test.js
+ && rm /app/test/learning-chess-stockfish-native.test.js /app/test/helpers/learning-fixture.js
 # Run native-client contract tests in the exact Python/runtime image being shipped.
 # Test sources are removed from the final image and do not touch physical devices.
 COPY test/esphome_worker_test.py ./test/esphome_worker_test.py

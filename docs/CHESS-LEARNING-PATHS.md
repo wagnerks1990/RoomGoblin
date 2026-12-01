@@ -1,6 +1,6 @@
 # Private chess learning paths
 
-The original position bank now contains 32 authored exercises covering piece
+The original position bank now contains 38 authored exercises covering piece
 movement, opening development, king safety, special rules, tactical captures,
 checking patterns, promotion and mating patterns. Every published example is
 validated at module initialization using the server legal-move engine and its
@@ -12,12 +12,12 @@ IDs, sessions and aggregate totals remain unchanged.
 panel can filter all three without sending search terms to another service.
 `training.review` exposes only the caller's missed-concept review: misses become
 due immediately; assisted completions after one day; consecutive independent
-completions after 1/3/7/14/30 days. A suggested path and assignment-specific UTC
+recalls after 1/3/7/14/30 days. An interval advances only once due, at least 24 hours after the previous qualifying recall, and with a different exercise in that concept when more than one is available. Same-session rehearsal remains counted but cannot postpone the next review; a miss makes the concept due and assistance resets its independent streak. A suggested path and assignment-specific UTC
 calendar daily exercise are optional and carry no speed, attendance or grade
 reward. Earlier totals remain available; new concept evidence starts when the
 new tracker observes a server-validated attempt.
 
-Teacher sequences use UUID/revision/request-ID mutations, at most 32 unique
+Teacher sequences use UUID/revision/request-ID mutations, at most 38 unique
 published lesson IDs and 50 saved sequences per assignment. Creation records a
 monotonic completion baseline: earlier practice cannot silently satisfy a newly
 assigned sequence. Editing preserves that original baseline and says so in the
@@ -78,3 +78,23 @@ an engine-selected best move. Checkmate exercises verify check and no legal
 reply; pin/skewer/opposition lessons explain a pattern without claiming a forced
 win. The new positions remain foundation/developing material, not a claim of
 complete grandmaster instruction.
+
+## Expanded original plans and review connections
+
+Six additional multi-step exercises teach center exchanges with development tempo,
+preparing castling, a two-rook mating net, activating a promoted queen, king-and-pawn
+coordination, and developing Black’s pieces. Each step has its own objective and
+hints; prepared opponent replies are validated server-side. Only completing the
+whole plan awards one practice completion. A wrong legal attempt restores the
+current step, and requesting any hint retains assistance across the plan.
+These authored continuations are examples, not forced best lines or advanced
+mastery claims. Saved existing lesson IDs and histories remain compatible.
+
+`training.review` includes `reviewRecommendations` with explained links to
+available drills, using the existing bounded analysis of the participant’s owned
+finished games. Due concepts take priority in the suggested path; the remaining
+slots can include those saved-review suggestions. This performs no new engine
+search, inspects no live game for advice and changes no grade or competitive result.
+
+Follow-up tests cover all 38 authored objectives, all prepared multi-step replies,
+same-session interval protection, elapsed/varied recall, and scoped review links.

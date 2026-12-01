@@ -28,7 +28,9 @@ test('embedded student surface admits only explicit exact HTTPS LMS ancestors an
  for(const origins of [[],{},null]){const denied=await fixture(t,{embedded:true,origins});const response=await denied.request('/learn/sdk/roomgoblin-scorm.js');assert.match(response.headers['content-security-policy'],/frame-ancestors 'none'/);assert.equal(response.headers['x-frame-options'],'DENY');}
 });
 test('corrupt, cleartext and credential-bearing stored origins fail closed',()=>{for(const cfg of [null,[],{publicEnabled:true,publicOrigin:'not-url'},{publicEnabled:true,publicOrigin:'http://learn.example.test'},{publicEnabled:true,publicOrigin:'https://u:p@learn.example.test'},{publicEnabled:true,publicOrigin:'https://127.0.0.1'}])assert.equal(publicOrigin({getPreference:()=>cfg}),null);});
-test('public request budget expires without retaining an unbounded address map',async t=>{
- let now=0;const f=await fixture(t,{clock:()=>now});for(let i=0;i<1200;i++)assert.equal((await f.request('/learn/sdk/roomgoblin-scorm.js')).status,200);
- assert.equal((await f.request('/learn/sdk/roomgoblin-scorm.js')).status,429);now=60000;assert.equal((await f.request('/learn/sdk/roomgoblin-scorm.js')).status,200);
+test('public budget expiry preserves direct SCORM retry CORS without exposing forbidden routes',async t=>{
+ let now=0;const f=await fixture(t,{clock:()=>now}),path='/api/v1/learning/direct/activities/'+id+'/chess';for(let i=0;i<6000;i++)assert.equal((await f.request(path)).status,200);
+ const limited=await f.request(path);assert.equal(limited.status,429);assert.equal(limited.headers['retry-after'],'60');assert.equal(limited.headers['access-control-allow-origin'],'*');assert.equal(limited.headers['access-control-expose-headers'],'Retry-After');assert.equal(limited.headers['access-control-allow-credentials'],undefined);assert.equal(f.reached(),6000);
+ for(const forbidden of ['/controller/','/api/v1/learning/direct/activities/'+id+'/chess/events/'+id+'/remove','/api/v1/learning/direct/activities/'+id+'/chess/../settings']){const denied=await f.request(forbidden);assert.equal(denied.status,404);assert.equal(denied.headers['access-control-allow-origin'],undefined);assert.equal(denied.headers['access-control-expose-headers'],undefined);}assert.equal(f.reached(),6000);
+ now=60000;const resumed=await f.request(path);assert.equal(resumed.status,200);assert.equal(resumed.headers['access-control-allow-origin'],'*');assert.equal(f.reached(),6001);
 });

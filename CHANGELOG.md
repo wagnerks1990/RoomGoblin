@@ -5,6 +5,20 @@
 
 ## Unreleased
 
+- Add optional pre-move practice coaching with an original avatar and local voice,
+  private move-quality statistics, teacher Piece Magic with competitive results,
+  manual draw closure, opt-in idle-game policies and configurable computer
+  continuations that preserve the original multiplayer game.
+- Fix shared-school chess request admission, cached-page restoration, board
+  disposal, event management exhaustion and zero-move PGN results. Add audited
+  no-result archival for permanently revoked seats, bounded fair engine waiting,
+  cached date-filtered standings with personal rank, and compatible visible
+  SCORM heartbeat reporting.
+- Add multi-step teaching exercises and spaced-recall safeguards, clearer
+  navigation and saved-game controls, presentation preferences, SCORM resizing,
+  3D dragging/camera gestures, graphics quality choices and grounded pawn contact.
+  Preserve private identities, game history, grades and gateway restrictions.
+
 - Add private Mario Kart 64 multiplayer and ungraded SCORM build tooling:
   automatic four-player heats, assignment-scoped queues/rotation, reported
   standings and solo fallback. Assets stay outside Git; live acceptance is pending.

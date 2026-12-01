@@ -69,7 +69,7 @@ class ChessAdaptive{
  saveDecision(matchId,decision){
   this.writable();if(!Number.isSafeInteger(decision?.band)||decision.band<0||decision.band>5||!STYLES.has(decision.style))fail(400,'Use a bounded server-owned adaptive decision.');
   return this.store.tx(()=>{const row=this.chess.row(matchId);if(!row||row.mode!=='computer')return null;
-   const value={band:decision.band,style:decision.style,revision:row.revision};
+   const value={band:decision.band,style:decision.style,revision:row.revision,...(typeof decision.reason==='string'&&decision.reason.length<=512?{reason:decision.reason}:{}),...(Number.isInteger(decision.baseBand)&&decision.baseBand>=0&&decision.baseBand<=5?{baseBand:decision.baseBand}:{})};
    const prior=this.db.prepare('SELECT last_revision,last_decision_json FROM learning_chess_adaptive_provenance WHERE match_id=?').get(matchId);
    if(prior?.last_revision!==null&&prior?.last_revision!==undefined&&prior.last_revision>=row.revision){if(prior.last_decision_json===JSON.stringify(value))return value;fail(409,'That confirmed turn already has its adaptive decision.');}
    this.db.prepare('INSERT INTO learning_chess_adaptive_provenance(match_id,known,assisted,last_revision,last_decision_json,band_sum,band_turns) VALUES(?,0,0,?,?,?,1) ON CONFLICT(match_id) DO UPDATE SET last_revision=excluded.last_revision,last_decision_json=excluded.last_decision_json,band_sum=band_sum+excluded.band_sum,band_turns=band_turns+1').run(matchId,row.revision,JSON.stringify(value),decision.band);return value;
@@ -79,7 +79,7 @@ class ChessAdaptive{
   const fresh=this.authorize(user,activityId,options),row=this.chess.row(matchId);
   if(!row||row.mode!=='computer'||row.white_id!==fresh.id||row.activity_id!==activityId)fail(404,'Your computer practice game was not found.');
   const saved=this.db.prepare('SELECT last_decision_json FROM learning_chess_adaptive_provenance WHERE match_id=?').get(matchId);if(!saved?.last_decision_json)return null;
-  try{const value=JSON.parse(saved.last_decision_json);return Number.isSafeInteger(value.band)&&value.band>=0&&value.band<=5&&STYLES.has(value.style)?{band:value.band,style:value.style,revision:value.revision}:null;}catch{return null;}
+  try{const value=JSON.parse(saved.last_decision_json);return Number.isSafeInteger(value.band)&&value.band>=0&&value.band<=5&&STYLES.has(value.style)?{band:value.band,style:value.style,revision:value.revision,...(typeof value.reason==='string'&&value.reason.length<=512?{reason:value.reason}:{}),...(Number.isInteger(value.baseBand)&&value.baseBand>=0&&value.baseBand<=5?{baseBand:value.baseBand}:{})}:null;}catch{return null;}
  }
  recordCompleted(matchId){
   this.writable();return this.store.tx(()=>{
@@ -136,7 +136,7 @@ class ChessAdaptive{
   const opening=eligible.reduce((sum,row)=>sum+row.opening_moves,0),center=eligible.reduce((sum,row)=>sum+row.center_moves,0);
   let style='balanced';if(eligible.length>=3){if(success<0.35)style='solid';else if(success>0.7)style='attacking';else if(opening&&center/opening<0.15)style='exploratory';}
   const recommendations=eligible.length>=3&&success<0.35?['escape-check','mate-in-one']:['castle-safely','en-passant','promote-pawn'];
-  return {band,style,confidence:eligible.length<3?'new':eligible.length<12?'developing':'established',recentGames:rows.length,eligibleGames:eligible.length,assistedGames:rows.filter(r=>r.exclusion==='assisted').length,excludedGames:rows.length-eligible.length,window:64,recommendations,recommendationReason:eligible.length>=3&&success<0.35?'Review king safety and finishing patterns after recent difficult results. These results do not diagnose a specific mistake.':'Optional rules practice; no specific weakness is inferred.'};
+  return {band,style,confidence:eligible.length<3?'new':eligible.length<12?'developing':'established',recentGames:rows.length,eligibleGames:eligible.length,assistedGames:rows.filter(r=>r.exclusion==='assisted').length,excludedGames:rows.length-eligible.length,window:64,recommendations,explanation:{evidenceGames:eligible.length,windowGames:rows.length,minimumForPersonalStyle:3,bandNotice:'Challenge bands use recent eligible outcomes adjusted for opponent challenge. More games alone do not increase difficulty.',styleNotice:eligible.length>=3?'Style reflects your recent eligible outcome and opening summaries.':'Personal style needs three eligible results; the engine uses a neutral or privacy-thresholded shared opening pattern.',excludedNotice:'Assisted games, unknown assistance, forfeits, timeouts and unfinished games do not estimate your strength.'},recommendationReason:eligible.length>=3&&success<0.35?'Review king safety and finishing patterns after recent difficult results. These results do not diagnose a specific mistake.':'Optional rules practice; no specific weakness is inferred.'};
  }
  aggregateStyle(){
   const rows=this.db.prepare('SELECT match_id,user_id,opening_moves,center_moves FROM learning_chess_adaptive_samples WHERE eligible=1 ORDER BY completed_at DESC,match_id DESC LIMIT 2048').all();
