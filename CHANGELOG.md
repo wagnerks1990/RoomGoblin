@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Update the existing `ws` dependency to 8.23.1 for the automatic-pong memory
+  exhaustion advisory GHSA-37g9-w4hg-h9qr; preserve the game relay API and audit gate.
+
 - Add `/learn/mariokart` for teacher race monitoring, read-only live game viewing,
   queue reorder/remove/re-add, teacher play tickets and opt-in reduced leaderboards.
   Teacher assets remain private and sessions are revalidated during socket use.

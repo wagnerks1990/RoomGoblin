@@ -109,6 +109,10 @@ its assignment and is excluded from the student gateway.
 
 ## Transport and security
 
+The relay uses the existing `ws` dependency, updated to 8.23.1 after the
+[automatic-pong memory advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+was included in the production dependency audit. The dependency gate remains enabled.
+
 Upstream uses WebSocket signaling with WebRTC peer channels. The replacement Net
 adapter uses a dedicated RoomGoblin WebSocket relay, avoiding direct peer reachability
 and STUN/TURN. The parent SCO owns the connection, while the child game keeps its
