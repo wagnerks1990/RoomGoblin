@@ -46,6 +46,8 @@
  function camera(){if(!board)return;const v=board.getCameraView();$('camera-preset').value=v.preset;for(const key of ['orbit','tilt','zoom'])$('camera-'+key).value=Math.round(v[key]*(key==='zoom'?100:1));}
  $('camera-preset').onchange=()=>{board?.setCameraView({preset:$('camera-preset').value});camera();};for(const key of ['orbit','tilt','zoom'])$('camera-'+key).oninput=()=>{board?.setCameraView({[key]:Number($('camera-'+key).value)/(key==='zoom'?100:1)});camera();};$('camera-reset').onclick=()=>{board?.resetCameraView();camera();};
  window.addEventListener('storage',e=>{if(e.key===storageKey&&token&&!same()){token='';retire('The saved connection changed in another tab. Resume the current connection to continue.');}});window.addEventListener('online',()=>{pull();standings();});document.addEventListener('visibilitychange',()=>{if(!document.hidden){pull();standings();}});
+ // A back/forward cache restore must start a fresh private connection lifecycle.
+ window.addEventListener('pageshow',event=>{if(event.persisted)window.location.reload();});
  window.addEventListener('pagehide',()=>{closed=true;for(const t of timers)clearInterval(t);retire('Connection closed.');});timers.push(setInterval(pull,2500),setInterval(standings,12000),setInterval(()=>{if(ready&&same()&&!document.hidden)gameRequest('/heartbeat','POST',{}).catch(()=>{});},10000));
  entry();request('/config','GET',undefined,true).then(config=>{enabled=!!config.enabled;if(config.title)document.title=config.title+' · RoomGoblin';entry();say(enabled?'Enter your name or resume your saved games.':'The public chess arena is not enabled.');}).catch(()=>say('The public arena is unavailable. Please try again later.'));
 })();
