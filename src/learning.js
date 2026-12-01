@@ -177,12 +177,16 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   const chessPublic=new(require('./learning-chess-public').ChessPublic)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessPublic=chessPublic;
   const api="/api/v1/learning";
   const publicChessTransport=require('./learning-chess-public-transport');
-  app.use(rateLimit({windowMs:60000,limit:180,standardHeaders:true,legacyHeaders:false,skip:req=>!req.path.startsWith(publicChessTransport.prefix)}));
-  app.post(publicChessTransport.prefix+'/join',rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false}));
+  const forwardedPublicChess=req=>!isPublicRequest(req)&&['forwarded','x-forwarded-for','x-forwarded-proto','cf-connecting-ip'].some(key=>req.headers[key]!==undefined);
+  app.use(rateLimit({windowMs:60000,limit:180,standardHeaders:true,legacyHeaders:false,skip:req=>!req.path.startsWith(publicChessTransport.prefix)||forwardedPublicChess(req)}));
+  app.post(publicChessTransport.prefix+'/join',rateLimit({windowMs:60000,limit:10,standardHeaders:true,legacyHeaders:false,skip:forwardedPublicChess}));
   app.use(wrap((req,res,next)=>{
     let normalized;try{normalized=require('node:path').posix.normalize(decodeURIComponent(req.path).replace(/\\/g,'/'));}catch{return next();}
     const applies=normalized.startsWith(publicChessTransport.page)||normalized.startsWith(publicChessTransport.prefix);
     if(!applies)return next();
+    // External public chess must traverse the isolated listener. A missing or
+    // stale tunnel path rule must not fall through to the main control listener.
+    if(forwardedPublicChess(req))return res.sendStatus(404);
     const target=normalized===req.path?publicChessTransport.route(req.method,req.path):null;
     if(!target)return res.sendStatus(404);
     res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
