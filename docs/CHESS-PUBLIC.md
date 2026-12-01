@@ -6,6 +6,13 @@ when available (otherwise the current origin) and is separate from
 SCORM enrollment. This is an opt-in route, disabled by default. Other teachers
 receive no configuration or participant roster authority.
 
+The Control Center links to `/learn/chess-public` on its own current hostname,
+alongside the authenticated `/learn/chess` page. It does not substitute the
+separately configured Schoology/student hostname. The exact public chess route
+allowlist also remains compatible with the isolated student listener. Existing
+host routing and administrator authentication must be verified at deployment;
+do not broaden an administrator Access policy to expose the public page.
+
 Players enter first and last name. These are self-reported attribution, not
 verified student identity. Full names stay in administrator participant views;
 public standings use first name and last initial. A separate private connection
