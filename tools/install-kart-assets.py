@@ -6,6 +6,8 @@ from pathlib import Path, PurePosixPath
 import sys, os, stat, zipfile, hashlib, json, tempfile, shutil
 
 package, data = map(lambda value: Path(value).resolve(), sys.argv[1:3])
+if hasattr(os, 'geteuid') and os.geteuid() == 0:
+    raise RuntimeError('Run as the application UID/GID (10001), not root.')
 base = data/'learning-kart'
 base.mkdir(mode=0o750, parents=True, exist_ok=True)
 if base.is_symlink() or not base.resolve().is_relative_to(data):
@@ -40,12 +42,8 @@ try:
     (stage/'.asset-receipt.json').write_text(json.dumps(receipt))
     for target in [stage, *stage.rglob('*')]:
         target.chmod(0o750 if target.is_dir() else 0o640)
-        if hasattr(os, 'geteuid') and os.geteuid() == 0:
-            os.chown(target, 10001, 10001)
     stage.rename(destination)
     base.chmod(0o750)
-    if hasattr(os, 'geteuid') and os.geteuid() == 0:
-        os.chown(base, 10001, 10001)
     print(json.dumps({'installed': True, **receipt}))
 finally:
     if stage.exists() and stage.resolve().is_relative_to(base.resolve()):

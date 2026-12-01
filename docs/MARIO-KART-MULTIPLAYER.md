@@ -36,13 +36,16 @@ The game assets for teacher play/watch are a separate private persistent tree,
 installed from the reviewed package rather than committed to Git:
 
 ```bash
-python3 tools/install-kart-assets.py /private/path/reviewed-game.zip /opt/classroom-hub/data
+setpriv --reuid=10001 --regid=10001 --clear-groups \
+  python3 tools/install-kart-assets.py /readable/staging/reviewed-game.zip /opt/classroom-hub/data
 ```
 
 The installer validates game-only paths, file limits and symlinks, stages a new
 version atomically, applies application/group read permissions and refuses to
 overwrite differing existing assets. Include this added tree in operational backup
 capacity planning. SCORM still carries its own complete game assets.
+The tool refuses root execution. Stage only the reviewed ZIP in an application-
+readable private directory, then import as the normal application UID/GID.
 
 **Publish read-only leaderboard** opts an event into
 `/mariokart/leaderboard?event=<event UUID>` on the already configured student origin.
