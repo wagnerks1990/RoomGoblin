@@ -6,6 +6,10 @@ Chess teaching adds offline piece guides, lessons and independent practice quest
 
 # RoomGoblin
 
+[Mario Kart 64 multiplayer](docs/MARIO-KART-MULTIPLAYER.md): ungraded SCORM build
+with automatic four-player heats and queues. Development only; deployment and
+Schoology acceptance remain pending. Game assets are supplied locally outside Git.
+
 Chess development now includes fixed and adaptive computer challenges, private
 guided practice and coordinate training. See [implementation and release status](docs/CHESS-ROADMAP-STATUS.md)
 and [engine source/licensing](docs/CHESS-ENGINE-SOURCE.md). Adaptive profiles never

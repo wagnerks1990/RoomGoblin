@@ -1,5 +1,10 @@
 # Direct RoomGoblin assignment API
 
+The optional [Mario Kart 64 relay](MARIO-KART-MULTIPLAYER.md) adds only scoped
+`GET/POST activities/:id/kart/events` and a private first-message-authenticated
+WebSocket on the isolated gateway. It grants racing/queue access, never grades,
+attendance, teacher authority or physical effects.
+
 The API reports assignment activity, returns classroom interaction state, and
 accepts writing for server-side AI feedback and grading. It does not use the
 Schoology REST API. New direct packages need no preapproved learner roster,

@@ -176,6 +176,7 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   const wrap=fn=>async(req,res,next)=>{try{await fn(req,res,next);}catch(e){res.status(e.status||500).json({ok:false,error:e.status?e.message:"Learning service could not complete the request."});}};
   const teacher=u=>u.profileId!=="learning-student"&&(hasCapability(u,"*")||hasCapability(u,"classroom.control"));
   learning.teacherCapability=teacher;
+  const kart=new(require('./learning-kart').LearningKart)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.kart=kart;
   const chessPublic=new(require('./learning-chess-public').ChessPublic)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessPublic=chessPublic;
   const api="/api/v1/learning";
   const publicChessTransport=require('./learning-chess-public-transport');
@@ -318,6 +319,20 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
     }next();
   });
   app.put(api+'/teacher/activities/:id/direct-settings',requireTeacher,wrap((req,res)=>{learning.activity(req.learner,req.params.id,true);if(typeof req.body.enabled!=='boolean'||req.body.enabled&&!store.hasSecret(direct.key(req.params.id)))fail(400,'Download an API package before enabling this connection.');store.tx(()=>{store.setPreference(direct.key(req.params.id),{...direct.settings(req.params.id),enabled:req.body.enabled});learning.event(req.learner,req.params.id,'direct.settings',req.params.id,{enabled:req.body.enabled});});res.json({ok:true});}));
+  app.get(api+'/activities/:id/kart/events',wrap((req,res)=>res.json({ok:true,events:kart.list(req.learner,req.params.id)})));
+  app.post(api+'/activities/:id/kart/events',wrap((req,res)=>res.json({ok:true,id:kart.defaultEvent(req.learner,req.params.id)})));
+  app.get(api+'/teacher/activities/:id/kart/events',requireTeacher,wrap((req,res)=>res.json({ok:true,events:kart.list(req.learner,req.params.id,true),courses:require('./learning-kart').courses})));
+  app.post(api+'/teacher/activities/:id/kart/events',requireTeacher,wrap((req,res)=>res.json({ok:true,id:kart.create(req.learner,req.params.id,req.body)})));
+  app.post(api+'/teacher/activities/:id/kart/events/:eventId/:action',requireTeacher,wrap((req,res)=>res.json({ok:true,heat:kart.action(req.learner,req.params.id,req.params.eventId,req.params.action)})));
+  app.post(api+'/teacher/activities/:id/kart/connection',requireTeacher,wrap((req,res)=>{
+    learning.activity(req.learner,req.params.id,true);
+    const settings=platform.settings(),base=settings.publicOrigin||`${req.protocol}://${req.get('host')}`;
+    const u=new URL(base);if(u.protocol!=='https:'&&!['127.0.0.1','localhost'].includes(u.hostname))fail(409,'Configure the HTTPS student Assignment API first.');
+    if(!['127.0.0.1','localhost'].includes(u.hostname)&&!settings.publicEnabled)fail(409,'Enable the student Assignment API first.');
+    if(!platform.config(req.params.id))platform.configure(req.learner,req.params.id,{points:50});
+    const key=direct.issue(req.learner,req.params.id);
+    res.json({ok:true,config:{origin:u.origin,activityId:req.params.id,enrollmentKey:key,build:'mk64js-v0.0.17-rg1'}});
+  }));
   app.get(api+'/teacher/chess-public',requireAdministrator,wrap((req,res)=>res.json({ok:true,...chessPublic.configuration(req.learner)})));
   app.put(api+'/teacher/chess-public',requireAdministrator,wrap((req,res)=>res.json({ok:true,...chessPublic.configure(req.learner,req.body)})));
   app.get(api+'/teacher/chess-public/participants',requireAdministrator,wrap((req,res)=>res.json({ok:true,...chessPublic.participants(req.learner,{after:req.query.after})})));
@@ -647,7 +662,7 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
       return status===503?'busy':status===429?'budget':requeued?'requeued':'done';
     }
   });
-  const writingClose=retryQueue.close.bind(retryQueue),writingDrain=retryQueue.drain.bind(retryQueue);retryQueue.close=()=>{chess.close();assignmentAI.close();writingClose();};retryQueue.drain=async()=>{await writingDrain();await assignmentAI.drain();await chess.computer?.drain?.();};
+  const writingClose=retryQueue.close.bind(retryQueue),writingDrain=retryQueue.drain.bind(retryQueue);retryQueue.close=()=>{kart.close();chess.close();assignmentAI.close();writingClose();};retryQueue.drain=async()=>{await writingDrain();await assignmentAI.drain();await chess.computer?.drain?.();};
   chess.startClocks(()=>!freezeRequested()&&!reviewOptions.isStopping?.());
   learning.reviewQueue=retryQueue;
   return learning;

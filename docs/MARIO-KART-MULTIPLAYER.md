@@ -1,0 +1,114 @@
+# Mario Kart 64 classroom multiplayer
+
+Development implementation; production and Schoology acceptance remain pending.
+The standalone game has no questions, CFU overlay, grade writes or completion
+reporting. Existing CFU packages are preserved. All game assets remain local in
+the SCO. RoomGoblin supplies private matchmaking, relay and reported standings.
+
+## Automatic play
+
+Choose **Play multiplayer**. The game enrolls privately in its configured
+assignment, creates a default event if none exists, and creates or joins its heat.
+The default is Luigi Raceway, 100cc, VS, four human seats. Four is the online
+maximum in the matching v0.0.17 game/lobby logic. There are no CPU filler karts.
+Four connected drivers start immediately; two or three start after a 15-second
+lobby wait. One waits or chooses solo. Teachers can create other course events.
+
+Additional drivers receive FIFO queue positions and rotate into the next heat.
+Lobby seats can be filled immediately. Running grids keep their original seats:
+disconnects become DNF; fewer than two remaining connections aborts the heat.
+Queued drivers then receive a new heat. Finished drivers automatically reconnect
+behind already queued drivers. **Return to solo play** opts out until multiplayer
+is explicitly selected again. The race list allows joining another enabled event.
+Leaving the visible race disconnects the driver. No one joins a race mid-lap.
+
+## Teacher setup and build
+
+Use a dedicated SCORM connection assignment, separate from graded CFUs. In
+**Assignments → Mario Kart races & leaderboard**, download the connection file.
+This contains an assignment enrollment capability, not teacher credentials. Keep
+real connection files out of Git and public issues. Publish the HTTPS student
+Assignment API before use outside loopback development.
+
+Game assets are intentionally not committed. Build from the reviewed local solo
+CFU asset directory and matching v0.0.17 solo game source with installed npm
+dependencies:
+
+```powershell
+py -3.11 tools/build-kart-scorm.py <local-asset-source> <v0.0.17-solo-source> <new-output-directory>
+node tools/configure-kart-scorm.cjs <template.zip> <downloaded-connection.json> <new-configured.zip>
+```
+
+Upload the configured ZIP as SCORM 1.2. The template alone supports solo play and
+has no production connection key. Its distinct manifest identity is
+`RG-MK64-MULTIPLAYER-1`. Runtime game assets/scripts are bundled; only enrollment,
+matchmaking, relay and board requests leave the SCO. Schoology saves private
+participant credentials in suspend data. Standalone testing uses temporary browser
+guests. Reported identities do not verify identity or merge accounts by name.
+
+Teacher controls can open/start/end a heat or disable an event. Disabled events
+cannot be recreated by students. End heat is a one-heat action; use assignment
+pause/closure or disable events to stop new racing. There are no attendance,
+grading, display, hardware or classroom-effect actions. Teacher UI remains beside
+its assignment and is excluded from the student gateway.
+
+## Transport and security
+
+Upstream uses WebSocket signaling with WebRTC peer channels. The replacement Net
+adapter uses a dedicated RoomGoblin WebSocket relay, avoiding direct peer reachability
+and STUN/TURN. The parent SCO owns the connection, while the child game keeps its
+self-only network CSP and cannot contact the public upstream lobby.
+
+Only the configured student hostname on the loopback gateway accepts
+`/api/v1/learning/direct/activities/:id/kart/socket`. Native control sockets stay
+inaccessible. A bounded first message supplies a private participant bearer;
+credentials never enter URLs. Every packet and periodic sweep recheck direct
+authorization, assignment membership, closure, pause and revocation.
+
+Limits: 128 sockets, 32 concurrent heats, 64 queued drivers/event, 2 KiB packets,
+80 packets/second/socket, bounded output buffering, five-second authentication
+deadline, 50 events/activity and 1,000 heats/event. Poses are sent at about 30 Hz;
+heartbeats run every four seconds. Waiting queues are memory-only. Heat/seat/time
+records persist in three additive SQLite tables. Restart aborts unfinished heats
+without replay. Freeze rejects packet writes and defers disconnect persistence
+until thaw; shutdown closes sockets through the learning service lifecycle.
+
+Finishes require a seated active driver, finite bounded time, increasing lap
+sequence, three completed laps and no reported autopilot. Duplicate finishes
+cannot create duplicate rows. Only finished heats appear in the board. Events fix
+course/cc; builds pin online jump physics and disable its runtime toggle. These
+are plausibility checks, not cheat-proof simulation. Results remain client-reported.
+Reduced aliases/times appear in boards, without full learner IDs, private tokens,
+answers or grades.
+
+## Validation and deployment
+
+Run `node --test test/learning-kart.test.js`, `npm run check`, and the supported
+Linux worktree runner for the complete suite. Real browser validation requires
+Python Playwright and installed Edge:
+
+```powershell
+py -3.11 test/kart-browser.py <built-source-directory> <report-directory>
+```
+
+The harness uses synthetic loopback RoomGoblin data and real WebGL clients for
+automatic matching/start, live poses, credential persistence and solo fallback.
+It does not contact production or Schoology. Software rendering does not establish
+classroom performance. Actual Schoology resume and separate student devices over
+HTTPS/WSS remain acceptance steps. Existing tunnel rules must route the dedicated
+socket to port 3030, without exposing port 3000 or removing administrator Access.
+
+Deployment requires separate owner authorization. Before deployment, back up the
+database/configuration and retain the current validated image/revision. Review the
+additive schema and normal recovery procedure. Roll back to that image to close
+the new socket surface, retaining additive history and all existing assignments.
+
+## Research sources
+
+- [Matching Net interface](https://github.com/AgentiLoop/MarioKart64JS/blob/v0.0.17/src/net.js)
+- [Matching lobby/four-player limit](https://github.com/AgentiLoop/MarioKart64JS/blob/v0.0.17/website/src/lobby.js)
+- [Cloudflare WebSocket compatibility](https://developers.cloudflare.com/network/websockets/)
+- [Direct assignment authorization](DIRECT-ASSIGNMENT-API.md)
+
+Upstream/assets retain their attribution and rights boundaries. No new asset
+redistribution permission is asserted by this integration.

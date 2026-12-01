@@ -2,6 +2,10 @@ Teacher Piece Magic, opt-in idle draws and computer continuation: read [game lif
 
 Chess reliability and classroom-scale follow-up: see [implementation and acceptance](CHESS-REVIEW-IMPROVEMENTS.md). Preserve old SCORM heartbeats, per-participant admission, explicit no-result archival, bounded engine queuing, fresh name/permission projections and presentation-only preferences.
 
+For standalone Mario Kart 64, read [Mario Kart multiplayer](MARIO-KART-MULTIPLAYER.md).
+Preserve four-player VS limits, private assignment bearers, queues, gateway isolation
+and no grades/questions. Finishes are client reports; assets stay outside Git.
+
 For Chess Arena behavior and remaining LMS acceptance, read [Chess Arena](CHESS-ARENA.md).
 Keep server-owned legal moves/results, account-based global multiplayer standings,
 separate computer/solo statistics, first-name/last-initial public rankings and class-authorized
