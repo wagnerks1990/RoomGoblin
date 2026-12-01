@@ -7,6 +7,7 @@ class ChessTakeover{
  existing(row,user){return this.db.prepare('SELECT match_id FROM learning_chess_continuations WHERE parent_id=? AND user_id=?').get(row.id,user.id);}
  eligible(row,user,activityId,now=Date.now()){
   if(!row||row.status!=='active'||row.mode!=='multiplayer'||!this.chess.seatInActivity(row,user,activityId)||!this.chess.seatAvailable(row,'white')||!this.chess.seatAvailable(row,'black')||this.chess.pendingSearch.has(row.id+':'+row.revision))return false;
+  const clock=this.chess.clock(row,now);if(clock?.running&&clock[clock.running]<=0)return false;
   const policy=this.learning.chessLifecycle?.activePolicy(activityId);if(!policy?.takeover_enabled)return false;
   const white=row.white_id===user.id,opponent=white?row.black_id:row.white_id;
   const presence=this.db.prepare('SELECT MAX(last_seen) last_seen FROM learning_chess_presence WHERE user_id=?').get(opponent);
@@ -23,6 +24,9 @@ class ChessTakeover{
   try{
    const humanColor=row.white_id===fresh.id?'white':'black',state=this.chess.state(row),moves=JSON.parse(row.moves_json);let reply=null;
    if((state.t===1?'white':'black')!==humanColor){this.chess.computer??=new(require('./learning-chess-ai').ChessComputer)();reply=await this.chess.computer.choose(fen(state),'adaptive',{...this.chess.engineHistory(row),actorId:fresh.id+':'+activityId,signal,adaptive:{band:2,style:'balanced',humanColor}});this.chess.playFrom(row,reply);}
+   // Reconcile elapsed clocks outside the creation transaction so a rejected
+   // continuation cannot roll back the authoritative timeout result.
+   this.learning.adaptive.writable();this.chess.expireClocks();
    return this.store.tx(()=>{({fresh,row}=check());const prior=this.existing(row,fresh);if(prior)return this.chess.render(this.chess.row(prior.match_id),fresh);const child=crypto.randomUUID(),stamp=new Date().toISOString(),result=reply?this.chess.playFrom(row,reply).outcome:{status:'active',result:null,reason:null};if(reply)moves.push(reply);
     this.db.prepare("INSERT INTO learning_chess_matches(id,activity_id,white_id,black_id,status,result,reason,moves_json,revision,created_at,updated_at,mode,difficulty,time_control,human_color,personality) VALUES(?,?,?,NULL,?,?,?,?,?, ?,?,'computer','adaptive','none',?,'dynamic')").run(child,activityId,fresh.id,result.status,result.result,result.reason,JSON.stringify(moves),row.revision,stamp,stamp,humanColor);
     this.db.prepare('INSERT INTO learning_chess_position_edits(match_id,revision,ply,before_fen,fen,actor_id,created_at) SELECT ?,revision,ply,before_fen,fen,actor_id,created_at FROM learning_chess_position_edits WHERE match_id=?').run(child,row.id);
