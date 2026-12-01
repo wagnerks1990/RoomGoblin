@@ -11,6 +11,8 @@ This deployment evidence does not certify a new live Schoology attempt.
 The subsequent review improvements are tracked in
 [the follow-up implementation and acceptance record](CHESS-REVIEW-IMPROVEMENTS.md).
 They require their own checked release; do not infer deployment from source changes.
+The follow-up release is tracked by [PR #414](https://github.com/wagnerks1990/RoomGoblin/pull/414),
+including validation and subsequent deployment evidence.
 
 ## Roadmap implementation in this branch
 

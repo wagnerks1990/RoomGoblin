@@ -123,6 +123,15 @@ stylized art, not film-quality licensed movie characters.
 
 ## Validation and remaining acceptance
 
+PR [#414](https://github.com/wagnerks1990/RoomGoblin/pull/414) records the checked
+release. Local integrated validation on 1 December 2026 passed `npm run check`
+and the supported Linux harness: 3,292 passed, zero failed, seven default skips.
+The five opt-in native-engine cases were run separately with the pinned engine
+(10 reported passes including subtests); two privileged backup fixtures remain
+outside that local run. All 23 chess browser scripts passed (164 check groups),
+including real exported SCORM and public computer-continuation flows. These are
+source/test results, not a claim of deployed or live Schoology acceptance.
+
 Run the supported active-worktree Linux harness, all chess browser suites, actual
 HTTP gateway/cross-class/legacy SCORM tests, native Stockfish acceptance and the
 new independent perft comparison. The native comparison checks exact legal move
