@@ -120,6 +120,3 @@ class LearningKart{
  close(){this.closed=true;clearInterval(this.timer);for(const ws of this.sockets)ws.terminate();this.wss.close();}
 }
 module.exports={LearningKart,socketRoute,courses};
-
-
-
