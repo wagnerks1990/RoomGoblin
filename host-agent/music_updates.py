@@ -17,7 +17,8 @@ import time
 import urllib.request
 
 IMAGE = "ghcr.io/music-assistant/server"
-VERSION = re.compile(r"2\.\d+\.\d+")
+VERSION = re.compile(r"2\.\d+\.\d+(?:(?:b|rc)\d+)?")
+STABLE = re.compile(r"2\.\d+\.\d+")
 ROOTS = (Path("/opt/music-assistant"), Path("/opt/services/music-assistant"))
 TERMINAL = {"succeeded", "rolled-back", "failed"}
 
@@ -71,12 +72,49 @@ def public_json(url):
     return json.loads(raw)
 
 
-def release():
-    data = public_json("https://api.github.com/repos/music-assistant/server/releases/latest")
+def version_key(version):
+    if not VERSION.fullmatch(version):
+        raise RuntimeError("Unsupported Music Assistant version")
+    match = re.fullmatch(r"(2)\.(\d+)\.(\d+)(?:(b|rc)(\d+))?", version)
+    major, minor, patch, stage, number = match.groups()
+    return (int(major), int(minor), int(patch), {"b": 0, "rc": 1, None: 2}[stage], int(number or 0))
+
+
+def release(version=None):
+    if version is not None and not VERSION.fullmatch(version):
+        raise RuntimeError("Unsupported Music Assistant version")
+    suffix = "tags/" + version if version else "latest"
+    data = public_json("https://api.github.com/repos/music-assistant/server/releases/" + suffix)
+    record = release_record(data, version)
+    if version is None and record["channel"] != "stable":
+        raise RuntimeError("The latest stable release needs a compatibility review")
+    return record
+
+
+def release_record(data, selected=None):
+    if not isinstance(data, dict):
+        raise RuntimeError("Invalid release record")
     version = str(data.get("tag_name", ""))
-    if not VERSION.fullmatch(version) or data.get("draft") or data.get("prerelease"):
-        raise RuntimeError("The latest release needs a compatibility review")
-    return {"version": version, "url": "https://github.com/music-assistant/server/releases/tag/" + version}
+    stable = bool(STABLE.fullmatch(version))
+    if not VERSION.fullmatch(version) or data.get("draft") or bool(data.get("prerelease")) == stable or (selected is not None and selected != version):
+        raise RuntimeError("The selected release needs a compatibility review")
+    return {"version": version, "channel": "stable" if stable else "rc" if "rc" in version else "beta",
+            "url": "https://github.com/music-assistant/server/releases/tag/" + version}
+
+
+def releases():
+    # Fixed upstream only, bounded catalog. Nightly/dev/other major images are
+    # deliberately outside the reviewed deployment boundary.
+    rows = public_json("https://api.github.com/repos/music-assistant/server/releases?per_page=50")
+    if not isinstance(rows, list) or len(rows) > 50:
+        raise RuntimeError("Invalid release catalog")
+    result = []
+    for row in rows:
+        try:
+            result.append(release_record(row))
+        except RuntimeError:
+            continue
+    return sorted(result, key=lambda row: version_key(row["version"]), reverse=True)
 
 
 def replace_image(source, old, new):
@@ -180,8 +218,8 @@ class MusicUpdates:
             raise RuntimeError("Music Assistant container is missing")
         item = rows[0]
         image = item["Config"]["Image"]
-        if not re.fullmatch(re.escape(IMAGE) + r":2\.\d+\.\d+(?:@sha256:[a-f0-9]{64})?", image):
-            raise RuntimeError("Music Assistant image is outside the stable compatibility boundary")
+        if not re.fullmatch(re.escape(IMAGE) + r":" + VERSION.pattern + r"(?:@sha256:[a-f0-9]{64})?", image):
+            raise RuntimeError("Music Assistant image is outside the reviewed release boundary")
         labels = item["Config"].get("Labels") or {}
         root = Path(labels.get("com.docker.compose.project.working_dir", "/invalid"))
         if root not in ROOTS or root.resolve() != root:
@@ -221,9 +259,67 @@ class MusicUpdates:
         if not isinstance(server_id, str) or not 1 <= len(server_id) <= 200:
             raise RuntimeError("Music Assistant did not report a server identity")
         version = current["image"].split(":", 1)[1].split("@", 1)[0]
-        available = tuple(map(int, latest["version"].split("."))) > tuple(map(int, version.split(".")))
+        available = version_key(latest["version"]) > version_key(version)
+        builds = releases()
+        if not any(row["version"] == latest["version"] for row in builds):
+            builds.append(latest)
+        points = self.restore_points(current, server_id)
+        for build in builds:
+            build["requiresRestore"] = version_key(build["version"]) < version_key(version)
+            build["restorePoints"] = [point["id"] for point in points if version_key(point["version"]) <= version_key(build["version"])] if build["requiresRestore"] else []
         return {"ok": True, "currentVersion": version, "latestVersion": latest["version"],
-                "releaseUrl": latest["url"], "available": available, "running": current["running"], "serverId": server_id}
+                "releaseUrl": latest["url"], "available": available, "running": current["running"], "serverId": server_id,
+                "builds": builds, "restorePoints": points}
+
+    @staticmethod
+    def same_deployment(point, current):
+        return all(point.get(key) == current.get(key) for key in ("root", "data", "compose", "project", "service"))
+
+    def restore_points(self, current, server_id):
+        points = []
+        if self.root.exists():
+            # Root-owned manifests are created only after a complete, synced
+            # cold copy. Never infer a data version from a directory name.
+            paths = sorted(self.root.glob("*/restore-point.json"), reverse=True)[:100]
+            for path in paths:
+                try:
+                    point = json.loads(path.read_text())
+                    self.validate_point(point, current, server_id)
+                    if point["id"] != path.parent.name:
+                        continue
+                    points.append(point)
+                except (OSError, ValueError, KeyError, RuntimeError):
+                    continue
+        # Previous workers retained one fully journaled cold snapshot. Admit
+        # only that journal's exact deployment, never unlabelled older folders.
+        legacy = self.read()
+        if legacy.get("snapshotComplete") is True and self.same_deployment(legacy, current) and not any(p["id"] == legacy["id"] for p in points):
+            point = {**legacy, "version": legacy.get("previousVersion"), "serverId": legacy.get("serverId", server_id)}
+            try:
+                self.validate_point(point, current, server_id)
+                points.append(point)
+            except (ValueError, KeyError, RuntimeError):
+                pass
+        return [{"id": p["id"], "version": p["version"], "createdAt": p["startedAt"]} for p in points]
+
+    def validate_point(self, point, current, server_id):
+        identity = point.get("id", "")
+        if not isinstance(identity, str) or not re.fullmatch(r"\d{1,30}", identity) or not isinstance(point.get("version"), str) or not VERSION.fullmatch(point["version"]):
+            raise RuntimeError("Invalid restore point")
+        folder = self.root / identity
+        if folder.resolve() != folder or not (folder / "data").is_dir() or (folder / "data").is_symlink() or not (folder / "compose").is_file():
+            raise RuntimeError("Restore point is incomplete")
+        if point.get("snapshotComplete") is not True or not self.same_deployment(point, current) or point.get("serverId") != server_id or not isinstance(point.get("startedAt"), int):
+            raise RuntimeError("Restore point belongs to another deployment")
+
+    def preserve_legacy_point(self, current, server_id):
+        old = self.read()
+        if old.get("snapshotComplete") is True and self.same_deployment(old, current):
+            point = {**old, "version": old.get("previousVersion"), "serverId": old.get("serverId", server_id)}
+            self.validate_point(point, current, server_id)
+            path = self.root / point["id"] / "restore-point.json"
+            if not path.exists():
+                atomic_json(path, point)
 
     def check(self):
         # Keep the single socket listener available for health while the public
@@ -257,18 +353,28 @@ class MusicUpdates:
         return handle
 
     def start(self, body):
-        if set(body) - {"version", "confirm"} or body.get("confirm") != "UPDATE_MUSIC_ASSISTANT":
+        if set(body) - {"version", "confirm", "restorePoint", "confirmRestore"} or body.get("confirm") != "UPDATE_MUSIC_ASSISTANT":
             raise RuntimeError("Explicit Music Assistant update selection is required")
         with self.guard:
             if self.status()["running"]:
                 raise RuntimeError("A Music Assistant update is already active")
             selected = str(body.get("version", ""))
-            if not VERSION.fullmatch(selected) or not self.catalog or self.catalog.get("latestVersion") != selected or time.monotonic() - self.catalog_at > 900:
-                raise RuntimeError("Selected stable release is no longer current")
+            build = next((row for row in (self.catalog or {}).get("builds", []) if row["version"] == selected), None)
+            if not VERSION.fullmatch(selected) or not build or time.monotonic() - self.catalog_at > 900:
+                raise RuntimeError("Check releases and select an official build")
+            restore = body.get("restorePoint")
+            if build["requiresRestore"]:
+                if restore not in build["restorePoints"] or body.get("confirmRestore") != "RESTORE_MUSIC_ASSISTANT_SNAPSHOT":
+                    raise RuntimeError("An older build requires explicit compatible snapshot restoration")
+            elif restore is not None or body.get("confirmRestore") is not None:
+                raise RuntimeError("Restore selection is only valid for an older build")
             handle = self.lock()
             try:
+                current = self.inspect()
+                self.preserve_legacy_point(current, self.catalog["serverId"])
                 job = {"id": str(time.time_ns()), "version": selected,
-                       "startedAt": int(time.time() * 1000)}
+                       "startedAt": int(time.time() * 1000), "serverId": self.catalog["serverId"],
+                       **({"restorePoint": restore} if restore else {})}
                 self.save(job, "preparing")
                 self.thread = threading.Thread(target=self.execute, args=(job, handle), daemon=True)
                 self.thread.start()
@@ -324,12 +430,26 @@ class MusicUpdates:
     def execute(self, job, handle):
         blocked = False
         try:
-            if release()["version"] != job["version"]:
-                raise RuntimeError("Selected stable release changed")
+            if release(job["version"])["version"] != job["version"]:
+                raise RuntimeError("Selected release changed")
             identity = self.inspect()
             previous = identity["image"].split(":", 1)[1].split("@", 1)[0]
-            if not identity["running"] or tuple(map(int, job["version"].split("."))) <= tuple(map(int, previous.split("."))):
-                raise RuntimeError("Only a running older deployment may be upgraded")
+            if not identity["running"] or job["version"] == previous:
+                raise RuntimeError("Select a different build for a running deployment")
+            if job.get("serverId") and public_json("http://127.0.0.1:8095/info").get("server_id") != job["serverId"]:
+                raise RuntimeError("Music Assistant server identity changed")
+            restore_point = None
+            if version_key(job["version"]) < version_key(previous):
+                restore_id = job.get("restorePoint", "")
+                if not isinstance(restore_id, str) or not re.fullmatch(r"\d{1,30}", restore_id):
+                    raise RuntimeError("An older build requires a compatible snapshot")
+                restore_point = json.loads((self.root / restore_id / "restore-point.json").read_text())
+                self.validate_point(restore_point, identity, job.get("serverId"))
+                if version_key(restore_point["version"]) > version_key(job["version"]):
+                    raise RuntimeError("Snapshot data is newer than the selected build")
+                self.check_databases(self.root / restore_id / "data")
+            elif job.get("restorePoint"):
+                raise RuntimeError("Restore selection is only valid for an older build")
             self.save(job, "preparing", **identity, previousVersion=previous,
                       stopClaimed=False, snapshotComplete=False, deploymentChangeClaimed=False)
             tag = IMAGE + ":" + job["version"]
@@ -344,7 +464,8 @@ class MusicUpdates:
             data, compose = Path(job["data"]), Path(job["compose"])
             size = sum(p.stat().st_size for p in data.rglob("*") if p.is_file() and not p.is_symlink())
             self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
-            if shutil.disk_usage(self.root).free < size * 3 + 1024 ** 3:
+            restore_size = sum(p.stat().st_size for p in (self.root / restore_point["id"] / "data").rglob("*") if p.is_file() and not p.is_symlink()) if restore_point else 0
+            if shutil.disk_usage(self.root).free < (size + restore_size) * 3 + 1024 ** 3:
                 raise RuntimeError("Insufficient space for the cold snapshot and rollback")
             backup = self.root / job["id"]
             backup.mkdir(mode=0o700)
@@ -357,6 +478,18 @@ class MusicUpdates:
             self.check_databases(backup / "data")
             self.run(["sync", "-f", str(backup)], 60)
             self.save(job, "backed-up", snapshotComplete=True)
+            atomic_json(backup / "restore-point.json", {**identity, "id": job["id"], "version": previous,
+                        "startedAt": job["startedAt"], "serverId": job.get("serverId"), "snapshotComplete": True})
+            if restore_point:
+                staged = data.with_name("data.roomgoblin-selected-" + job["id"])
+                copy_data(self.root / restore_point["id"] / "data", staged)
+                self.check_databases(staged)
+                self.run(["sync", "-f", str(staged)], 60)
+                # The current cold backup is already durable. Claim before
+                # either rename so recovery restores it at every interruption.
+                self.save(job, "restoring-selected", deploymentChangeClaimed=True)
+                data.rename(data.with_name("data.roomgoblin-before-" + job["id"]))
+                staged.rename(data)
             new_source = replace_image((backup / "compose").read_text(), job["image"], job["newImage"])
             self.save(job, "applying", deploymentChangeClaimed=True)
             self.write_compose(compose, new_source)
