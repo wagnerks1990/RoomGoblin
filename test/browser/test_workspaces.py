@@ -73,7 +73,7 @@ class WorkspaceBrowserTests(unittest.TestCase):
                 return
             if target == '/api/v1/auth/status':
                 user = None if role is None else {'username': 'fixture', 'displayName': 'Test operator',
-                       'role': role, 'capabilities': ['*'] if role == 'admin' else ['classroom.read']}
+                       'role': role, 'capabilities': ['*'] if role == 'admin' else (['classroom.read', 'classroom.control'] if role == 'teacher' else ['classroom.read'])}
                 return req.fulfill(json={'authEnabled': True, 'userCount': 1, 'user': user})
             if target in fixtures:
                 return req.fulfill(json=fixtures[target])
@@ -117,6 +117,55 @@ class WorkspaceBrowserTests(unittest.TestCase):
         (OUTPUT / f'{self.engine}-{label}.json').write_text(json.dumps({'geometry': geometry, 'errors': errors}, indent=2))
         self.assertFalse(errors, errors)
         self.assertLessEqual(geometry['document'], geometry['viewport'] + 1, geometry)
+
+    def test_service_menu_permissions_tools_and_mobile_keyboard(self):
+        for width in (390, 1440):
+            for role in (None, 'reader', 'teacher', 'admin'):
+                with self.subTest(width=width, role=role):
+                    page, errors = self.page('/controller/', width, role=role, overrides={
+                        '/api/v1/learning/platform/tools': {'ok': True, 'tools': {
+                            'aiChatUrl': 'https://ai.example.test/',
+                            'mediaStudioUrl': 'javascript:alert(1)'}}})
+                    menu = page.locator('.rg-service-menu')
+                    page.wait_for_function("document.querySelector('.rg-service-menu')")
+                    if role is None:
+                        self.assertEqual(menu.locator('a:not([hidden])').count(), 0)
+                        self.assertTrue(menu.evaluate('(el) => el.inert'))
+                        continue
+                    if width == 390:
+                        self.assertFalse(menu.evaluate('(el) => el.open'))
+                        menu.locator('summary').click()
+                    page.wait_for_function("!document.querySelector('.rg-service-menu a').hidden")
+                    self.assertEqual(menu.locator('a[aria-current="page"]').inner_text(), 'Room controls')
+                    self.assertEqual(menu.locator('a[href="/learn/chess"]:visible').count(), int(role in ('teacher', 'admin')))
+                    self.assertEqual(menu.locator('a[href="/learn/mariokart"]:visible').count(), int(role in ('teacher', 'admin')))
+                    self.assertEqual(menu.locator('a[href="/managed-displays/"]:visible').count(), int(role == 'admin'))
+                    if role in ('teacher', 'admin'):
+                        ai = menu.get_by_role('link', name='AI chat', exact=True)
+                        ai.wait_for()
+                        self.assertEqual(ai.get_attribute('rel'), 'noopener noreferrer')
+                        self.assertEqual(menu.get_by_role('link', name='Images & media').count(), 0)
+                    self.evidence(page, errors, f'services-{width}-{role}')
+                    menu.locator('summary').focus()
+                    page.keyboard.press('Escape')
+                    self.assertFalse(menu.evaluate('(el) => el.open'))
+                    self.assertTrue(menu.locator('summary').evaluate('(el) => el === document.activeElement'))
+
+    def test_service_menu_retires_pending_tool_reads_on_session_loss(self):
+        pending = []
+        def transport(route, target):
+            if target == '/api/v1/learning/platform/tools':
+                pending.append(route)
+                return True
+            return False
+        page, errors = self.page('/controller/', transport=transport)
+        self.held_route(page, pending)
+        page.evaluate("window.dispatchEvent(new Event('roomgoblin:services-clear'))")
+        for route in pending:
+            route.fulfill(json={'ok': True, 'tools': {'aiChatUrl': 'https://ai.example.test/'}})
+        page.wait_for_timeout(100)
+        self.assertEqual(page.locator('.rg-service-menu a:not([hidden])').count(), 0)
+        self.evidence(page, errors, 'services-retired')
 
     def test_operator_pages_at_mobile_and_desktop(self):
         for width in (390, 1440):

@@ -13,6 +13,7 @@
  const work=createWork(ui,{submissions:$('submission-list'),written:$('written-reviews'),discussions:$('discussion-list'),filterHost:$('discussion-filter')});
  const classroom=createClassroom(ui,$('classroom-content')),management=createManagement(ui,$('management-content')),setup=createSetup(ui,$('setup-content'));
  function clearPrivate(){
+  window.dispatchEvent(new Event("roomgoblin:services-clear"));
   authEpoch++;classEpoch++;me=null;current=null;data=null;classes=[];requests.clear();ui.clear();
   for(const module of [assignments,work,classroom,management,setup])module.reset();
   for(const id of ['stats','activity','audit-list','class-select','identity','last-refreshed'])$(id).replaceChildren();
@@ -80,7 +81,7 @@
  }
  async function start(){
   const identity=await api('/me');if(!identity.user.teacher){clearPrivate();$('login').hidden=false;notice('This workspace requires a teacher account. Open your assigned learning activity instead.');return;}
-  clearPrivate();me=identity;const epoch=authEpoch;const saved=remembered();$('follow-current').checked=saved.follow!==false;
+  clearPrivate();me=identity;window.dispatchEvent(new Event("roomgoblin:authchange"));const epoch=authEpoch;const saved=remembered();$('follow-current').checked=saved.follow!==false;
   view=views.includes(params.get('view'))?params.get('view'):location.hash==='#classes'?'classes':location.hash==='#classroom'?'classroom':'overview';
   if(view==='setup'&&!me.user.admin)view='overview';$('login').hidden=true;$('identity').textContent=me.user.alias;$('logout').hidden=false;document.querySelector('[data-tab="setup"]').hidden=!me.user.admin;
   let preferred=params.get('class');
