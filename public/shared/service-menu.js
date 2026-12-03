@@ -44,9 +44,11 @@
    backdrop=element('button','rg-service-backdrop');backdrop.type='button';backdrop.hidden=true;backdrop.setAttribute('aria-label','Close navigation');
    document.body.append(sidebar,mobileBar,content,backdrop);document.body.classList.add('rg-service-layout');
    const destinations=new Set(routes.map(r=>r[1].replace(/\/$/,'')));
-   for(const a of content.querySelectorAll('header a[href]')){
+   for(const a of content.querySelectorAll('header a')){
+    if(['ai-chat','media-studio'].includes(a.id)){a.dataset.serviceShortcut='';continue;}
+    if(!a.hasAttribute('href'))continue;
     const url=new URL(a.href,location.href);
-    if((url.origin===location.origin&&destinations.has(url.pathname.replace(/\/$/,'')))||['ai-chat','media-studio'].includes(a.id))a.dataset.serviceShortcut='';
+    if(url.origin===location.origin&&destinations.has(url.pathname.replace(/\/$/,'')))a.dataset.serviceShortcut='';
    }
    for(const nav of content.querySelectorAll('header nav'))if(nav.children.length&&[...nav.children].every(n=>n.hasAttribute('data-service-shortcut')))nav.dataset.serviceEmpty='';
    menuButton.addEventListener('click',()=>{

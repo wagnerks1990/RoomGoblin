@@ -178,6 +178,20 @@ class WorkspaceBrowserTests(unittest.TestCase):
         self.assertEqual(page.locator('[data-service-tools] a').count(), 0)
         self.evidence(page, errors, 'services-retired')
 
+    def test_sidebar_owns_tool_links_loaded_after_the_teacher_page_mounts(self):
+        page, errors = self.page('/learn/', overrides={
+            '/api/v1/learning/me': {'ok': True, 'user': {'teacher': True, 'admin': True,
+                'alias': 'Test teacher', 'learnerKey': 'fixture'}, 'classes': [], 'activeClassId': None},
+            '/api/v1/learning/teacher/classes': {'ok': True, 'classes': []},
+            '/api/v1/learning/platform/tools': {'ok': True, 'tools': {'aiChatUrl': 'https://ai.example.test/'}}})
+        page.locator('#workspace').wait_for()
+        page.locator('#serviceSidebar').get_by_role('link', name='AI chat', exact=True).wait_for()
+        page.wait_for_function("document.getElementById('ai-chat').getAttribute('href') === 'https://ai.example.test/'")
+        self.assertFalse(page.locator('#ai-chat').evaluate('(el) => el.hidden'))
+        self.assertFalse(page.locator('#ai-chat').is_visible())
+        self.assertEqual(page.get_by_role('link', name='AI chat', exact=True).count(), 1)
+        self.evidence(page, errors, 'sidebar-teacher-tools')
+
     def test_sidebar_focus_refresh_keeps_navigation_stable_then_hides_expired_links(self):
         held, hold = [], [False]
         def transport(route, target):
