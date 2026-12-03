@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Patch fast-xml-parser to 5.12.1 for GHSA-7cfw-w2rf-f3jc and bound the
+  malformed-attribute regression check while preserving LTI XML validation.
+
 - Add a shared responsive RoomGoblin services menu for room controls, teacher work,
   Chess, Mario Kart, display/lab tools and configured AI/media services, with
   permission-aware links and unchanged student gateway restrictions.
