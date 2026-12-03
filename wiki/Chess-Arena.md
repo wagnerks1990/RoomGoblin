@@ -1,7 +1,13 @@
 # Chess Arena and teaching
 
+Learn starts a guided beginner game with short prompts beside the playing board.
+Proposed moves and explicitly requested suggestions receive visual cues; neither
+plays automatically. Show why reveals one explanation at a time, reflection is
+optional and ungraded, and the rules/exercise library stays collapsed. See
+[guided-play behavior](../docs/CHESS-GUIDED-PLAY.md).
+
 New computer games default to Adaptive Live. Adaptive Practice keeps its initial
-challenge/style throughout the game; Adaptive Coach opens teaching help. Fixed
+challenge/style throughout the game; Adaptive Coach offers optional teaching. Fixed
 Normal through Grandmaster levels use a bounded native engine, while legacy
 saved levels remain compatible. These are challenge labels, not certified Elo.
 Private outcome evidence and thresholded aggregate opening trends guide
