@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Document the merged discussion fixes, historical deployment checks and remaining
+  model/Schoology qualification limits. Correct the zero-grade review contract.
+- Patch fast-xml-parser to 5.12.1 to fix GHSA-7cfw-w2rf-f3jc and retain bounded
+  rejection of malformed LTI outcome XML without changing signed-launch policy.
+
 - Update the existing `ws` dependency to 8.23.1 for the automatic-pong memory
   exhaustion advisory GHSA-37g9-w4hg-h9qr; preserve the game relay API and audit gate.
 

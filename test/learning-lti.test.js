@@ -95,6 +95,13 @@ test('outcome transport rejects private DNS before making any credential-bearing
  let called=false;await assert.rejects(postOutcome(new URL('https://outcomes.example.edu/grade'),{Authorization:'synthetic'},'body',{lookup:async()=>[{address:'127.0.0.1',family:4}],request:()=>{called=true;}}));assert.equal(called,false);
 });
 
+test('malformed XML attributes below the outcome byte limit are rejected without quadratic stalls',()=>{
+ const {spawnSync}=require('node:child_process'),path=require('node:path');
+ const script=`const assert=require('node:assert/strict'),{validateOutcome}=require('./src/learning-lti');for(let i=0;i<4;i++)for(const n of [16000,32000,64000])assert.throws(()=>validateOutcome('<a '+' '.repeat(n)+'=>','synthetic-id'),/Invalid outcome response/);`;
+ const result=spawnSync(process.execPath,['-e',script],{cwd:path.join(__dirname,'..'),encoding:'utf8',timeout:5000});
+ assert.ifError(result.error);assert.equal(result.status,0,result.stderr);
+});
+
 test('Schoology cartridge is well-formed, credential-free and teacher-only',async t=>{
  const f=await setup(t),path='/api/v1/learning/activities/'+f.activityId+'/lti-package';
  assert.equal((await f.request(f.a,path)).status,403);

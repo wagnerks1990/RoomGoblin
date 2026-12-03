@@ -108,6 +108,8 @@ acceptance remain separate unresolved checks; a review hold does not make an
 incorrect proposed score accurate. Later code deployments do not update uploaded
 Schoology packages or establish a lossless existing-attempt replacement process.
 
+## Preview, package updates and rollback
+
 The shared preview is automatic and requires no extra login. Private teacher
 authentication inside an LMS package is not included; browse/review mode does
 not authorize private teacher data. The rejected manual-approval prototype is
