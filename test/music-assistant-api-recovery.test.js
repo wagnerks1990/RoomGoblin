@@ -87,3 +87,25 @@ test("successful WebSocket replies clear the timer and preserve null results",as
   f.context.musicAssistantApiHandleMessage(JSON.stringify({message_id:f.sent[0].message_id,result:null}));
   assert.equal(await request,null);assert.equal(f.timers[0].cleared,true);assert.equal(f.requests.length,0);
 });
+
+for(const command of ["player_queues/play_media","players/cmd/play","players/all","music/item_by_uri"])for(const code of [0,1,2,6])test(`explicit upstream rejection ${code} for ${command} never falls back to HTTP`,async()=>{
+  const f=fixture(),request=f.context.musicAssistantCommand(command,{uri:"fixture://radio/1"});
+  const rejected=assert.rejects(request,e=>e.upstreamRejected===true&&e.upstreamCode===code&&!e.mayHaveExecuted&&e.message==="Provider rejected request");
+  await Promise.resolve();await Promise.resolve();
+  f.context.musicAssistantApiHandleMessage(JSON.stringify({message_id:f.sent[0].message_id,error_code:code,details:"Provider rejected request"}),f.socket);
+  await rejected;assert.equal(f.sent.length,1);assert.equal(f.requests.length,0);assert.equal(f.timers[0].cleared,true);
+});
+
+test("legacy WebSocket error objects are explicit rejections without HTTP replay",async()=>{
+  const f=fixture(),request=f.context.musicAssistantCommand("players/cmd/play");
+  const rejected=assert.rejects(request,e=>e.upstreamRejected===true&&e.message==="rejected");
+  await Promise.resolve();await Promise.resolve();
+  f.context.musicAssistantApiHandleMessage(JSON.stringify({message_id:f.sent[0].message_id,error:{message:"rejected"}}),f.socket);
+  await rejected;assert.equal(f.requests.length,0);
+});
+
+test("station lookups may fall back after a lost response because they are read-only",async()=>{
+  const f=fixture(),request=f.context.musicAssistantCommand("music/item_by_uri",{uri:"fixture://radio/1"});
+  await Promise.resolve();await Promise.resolve();f.timers[0].fn();
+  assert.equal(await request,null);assert.equal(f.requests.length,1);
+});

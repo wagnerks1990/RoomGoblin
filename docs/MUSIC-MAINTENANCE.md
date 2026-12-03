@@ -125,5 +125,33 @@ limits recovery to one attempt per 30 minutes and three per day across Hub/host
 restarts. Provider login errors with a healthy service require provider repair;
 restarting the service is not a substitute for authentication.
 
+If a station fails with “media item could not be found” or “nothing to play,”
+check the Music Assistant container log under Infrastructure & recovery → Logs.
+“Skipping … provider is not available” together with authentication/login failures
+identifies an unavailable provider, even when the server and speaker are online.
+Restore that provider's sign-in through Music Assistant and confirm its catalog
+and playback. Do not rotate RoomGoblin's API token for a separate provider login
+failure. RoomGoblin's station preflight and bounded recovery can wait for a
+provider to return, but cannot repair rejected subscription credentials or promise
+uninterrupted upstream service. Covering such an outage requires an explicitly
+chosen independent source; RoomGoblin does not silently change the music.
+
+### SiriusXM compatibility check (2026-12-03)
+
+Both the official [2.10.8 provider manifest](https://github.com/music-assistant/server/blob/2.10.8/music_assistant/providers/siriusxm/manifest.json)
+and [2.10.15 manifest](https://github.com/music-assistant/server/blob/2.10.15/music_assistant/providers/siriusxm/manifest.json)
+pin `sxm==0.2.8`. Updating between these releases does not replace the SiriusXM
+authentication client. Upstream [PR #5603](https://github.com/music-assistant/server/pull/5603)
+replaces it with `aiosxm` and the web player's newer API. The
+[2.10.15 release notes](https://github.com/music-assistant/server/releases/tag/2.10.15)
+announce stable 2.11 for December 16; do not present a future/beta release as an
+already validated production fix. An upstream login error alone does not prove
+incorrect credentials. First verify direct SiriusXM streaming with the same
+account, check the configured region and consult the
+[provider's login notes](https://www.music-assistant.io/music-providers/siriusxm/).
+Successful browser playback with failed plugin login warrants investigation of
+the legacy client, session/cache and server network path. Any server upgrade or
+cache change remains an explicit production operation with backup and rollback.
+
 Validation must distinguish isolated regression tests, deployed identity checks,
 device reconnection/version reports, and physical audible playback.

@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Check provider radio availability before Background Music changes an output or
+  queue. Report provider/station repair guidance, retain bounded scheduled recovery,
+  and stop replaying explicit Music Assistant API rejections over HTTP.
+
 - Update the existing `ws` dependency to 8.23.1 for the automatic-pong memory
   exhaustion advisory GHSA-37g9-w4hg-h9qr; preserve the game relay API and audit gate.
 
