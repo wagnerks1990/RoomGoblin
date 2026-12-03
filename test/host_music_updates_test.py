@@ -34,6 +34,7 @@ class HostMusicUpdatesTests(unittest.TestCase):
             db.execute("CREATE TABLE saved (name TEXT)")
             db.execute("INSERT INTO saved VALUES ('original')")
         (self.data / "queue.json").write_text('["preserved-item"]')
+        (self.data / "settings.json").write_text('{"server_id":"fixture"}')
         self.item = {"Id": "container-1", "Image": "sha256:old", "State": {"Running": True},
             "Config": {"Image": IMAGE + ":2.10.8", "Env": ["PYTHONPATH=/data/.roomgoblin-compat"], "Entrypoint": ["/bin/sh"], "Cmd": ["/data/.roomgoblin-compat/wait-for-lan.sh"],
               "Labels": {"com.docker.compose.project.working_dir": str(self.deployment), "com.docker.compose.project.config_files": str(self.compose), "com.docker.compose.project": "music", "com.docker.compose.service": "music"}},
@@ -182,6 +183,14 @@ class HostMusicUpdatesTests(unittest.TestCase):
         self.manager.preserve_legacy_point(current, "fixture")
         self.manager.journal.unlink()
         self.assertEqual(self.manager.restore_points(current, "fixture"), points)
+
+    def test_restore_point_cannot_relabel_another_stored_server_identity(self):
+        self.beta_with_stable_snapshot()
+        (self.manager.root / "100/data/settings.json").write_text('{"server_id":"replaced"}')
+        self.assertEqual(self.manager.restore_points(self.manager.inspect(), "fixture"), [])
+        self.run_downgrade(lambda *_: None)
+        self.assertEqual(self.manager.read()["stage"], "failed")
+        self.assertFalse(any(command[:2] == ["docker", "stop"] for command in self.commands))
 
     def test_manual_start_requires_catalog_and_explicit_restore_confirmation(self):
         self.beta_with_stable_snapshot()

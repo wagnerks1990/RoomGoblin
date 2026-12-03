@@ -313,12 +313,22 @@ class MusicUpdates:
             raise RuntimeError("Restore point is incomplete")
         if point.get("snapshotComplete") is not True or not self.same_deployment(point, current) or point.get("serverId") != server_id or not isinstance(point.get("startedAt"), int):
             raise RuntimeError("Restore point belongs to another deployment")
+        settings = folder / "data" / "settings.json"
+        if settings.is_symlink() or not settings.is_file() or settings.stat().st_size > 1024 * 1024:
+            raise RuntimeError("Restore point server identity is unavailable")
+        if json.loads(settings.read_text()).get("server_id") != server_id:
+            raise RuntimeError("Restore point contains another server identity")
 
     def preserve_legacy_point(self, current, server_id):
         old = self.read()
         if old.get("snapshotComplete") is True and self.same_deployment(old, current):
             point = {**old, "version": old.get("previousVersion"), "serverId": old.get("serverId", server_id)}
-            self.validate_point(point, current, server_id)
+            try:
+                self.validate_point(point, current, server_id)
+            except (OSError, ValueError, KeyError, RuntimeError):
+                # Retain the old directory for manual investigation, but never
+                # certify a snapshot whose stored identity cannot be verified.
+                return
             path = self.root / point["id"] / "restore-point.json"
             if not path.exists():
                 atomic_json(path, point)
