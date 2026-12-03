@@ -215,7 +215,7 @@ A healthy page is never periodically refreshed. Cookies and the Snap profile
 remain intact. Provider application errors that still render a normal page and
 whole Xorg/OS/display failures cannot be reliably diagnosed by this monitor.
 
-The screen schedule is **Monday–Friday, 07:00 inclusive to 15:00 exclusive,
+The screen schedule is **Monday-Friday, 07:00 inclusive to 15:00 exclusive,
 America/New_York**, including daylight-saving changes. Outside those hours the
 monitor stops Chromium and requests X11 DPMS monitor sleep, reasserting sleep
 every 30 seconds after accidental input. It wakes the screen and opens Securly

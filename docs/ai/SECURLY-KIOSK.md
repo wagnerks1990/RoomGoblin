@@ -76,10 +76,10 @@ Changes to RoomGoblin application containers, scheduler recovery, Morning Announ
 CDP pipes; never replace these with a publicly or loopback-accessible debug port.
 The protected URL travels through that pipe, not command arguments or logs.
 Keep the 30-second checks, 90-second grace, three failed checks and bounded
-15–300 second retry backoff. Never periodically refresh healthy sessions or clear
+15-300 second retry backoff. Never periodically refresh healthy sessions or clear
 the Snap profile. Stop only the owned browser process group.
 
-Console screen hours are Monday–Friday 07:00–15:00 America/New_York, DST-aware.
+Console screen hours are Monday-Friday 07:00-15:00 America/New_York, DST-aware.
 Outside hours stop Chromium and request DPMS sleep; reopen/wake at the next start.
 Keep DPMS enabled with idle timeouts disabled so it does not blank during hours.
 No Hub, receiver, network or host reboot actions are permitted in this monitor.
