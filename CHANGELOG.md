@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Select official Music Assistant stable, beta and release-candidate builds for
+  manual deployment. Older builds require compatible cold snapshot restoration;
+  every switch preserves the current image/data for rollback. Automatic updates
+  continue to follow stable releases.
+
 - Wait for Music Assistant's running state during update verification and retain
   safe failure phase/reason details after rollback instead of losing the cause.
 

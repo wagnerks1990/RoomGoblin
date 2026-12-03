@@ -3,24 +3,46 @@
 Administrators open **Updates & recovery** in Background music → Outputs &
 connection or ESPHome devices. Automatic updates and service recovery are
 independent, opt-in policies. Select each enrolled Apollo CAST-1 separately.
-Use **Check stable updates** and **Update now** for an explicit installation.
+Use **Check stable updates** to load official releases, choose a **Music Assistant
+build**, then **Deploy selected Music Assistant build** for a manual installation.
+The list includes stable, beta and release-candidate builds; automatic updates
+continue to follow stable releases only. Beta/RC builds may contain defects.
 
 Automatic upgrades use the System Updates maintenance window in the appliance
 time zone and wait for announcements, priority audio and every Music Assistant
 player to be idle. A paused queue is retained. Music commands managed by
-Background Music wait while integration maintenance is active. Updates do not
-change the selected source, volume, provider credentials or device encryption.
+Background Music wait while integration maintenance is active. Forward updates
+preserve the selected source, volume, provider credentials and device encryption;
+an explicitly confirmed downgrade restores the selected snapshot's saved state.
 Transient connection-check warnings clear after polling succeeds again. Failed
 playback or maintenance commands remain visible until another operator action;
 successful polling never implies that a failed command was retried or completed.
 
 ## Music Assistant
 
-The Host Agent only accepts the current official stable `music-assistant/server`
-2.x release. A new major version needs a compatibility review. It pulls the fixed
+The Host Agent accepts explicitly listed official `music-assistant/server` 2.x
+stable, beta (`bN`) and release-candidate (`rcN`) releases. The catalog is bounded
+to 50 recent upstream releases plus the latest stable. Drafts, nightly/dev tags,
+arbitrary image names and new major versions are rejected. It pulls the fixed
 official image, resolves its immutable digest, and takes a cold data snapshot
 before changing the existing Compose image line. It preserves the deployment's
 service/project identity, data directory, environment and LAN compatibility gate.
+
+Selecting any older build, including beta → stable, requires a compatible saved
+restore point and explicit confirmation. Its data version must be no newer than
+the target build; the older data can then migrate forward to that build. Never
+start an older image against newer live data. Changes after the restore point
+are reverted, including provider/favorite changes. First the worker takes a fresh
+cold backup of the current image/data, so a failed switch restores that matching
+installation. Interrupted data swaps use the same durable rollback journal.
+Without a compatible restore point, downgrade is disabled.
+
+Private `restore-point.json` manifests identify completed cold copies, data
+versions, deployment and server identity. Only opaque IDs, versions and dates go
+to the administrator UI. The previous worker's latest complete journaled snapshot
+can be retained for the same deployment before replacing its journal; unlabelled
+older directories are never guessed or adopted. Snapshots are not pruned by this
+feature. Keep sufficient disk space and review old snapshots manually.
 
 Supported existing Compose roots are `/opt/music-assistant` and
 `/opt/services/music-assistant`, with one explicit Compose file, a matching

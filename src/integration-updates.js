@@ -92,7 +92,7 @@ class IntegrationUpdates{
     if(!await this.idle())throw fail("Updates wait until announcements, priority audio and music playback are idle.",409);
     if(!this.canRun()||this.closed)throw fail("Maintenance is paused for appliance recovery.",423);
   }
-  async install(kind,id,version,{automatic=false}={}){
+  async install(kind,id,version,{automatic=false,restorePoint,confirmRestore}={}){
     if(id==="__proto__"||id==="constructor"||id==="prototype")throw fail("Invalid device identity.",400);
     if(this.active())throw fail("Integration maintenance is already active.");
     this.busy=true;
@@ -104,9 +104,17 @@ class IntegrationUpdates{
       if(kind==="musicAssistant"){
         this.localTarget();
         const release=this.catalogData.musicAssistant;
-        if(!release.available||release.latestVersion!==version)throw fail("Check again and select the current stable Music Assistant update.");
+        const build=release.builds?.find(build=>build.version===version);
+        if(automatic||!release.builds){
+          if(!release.available||release.latestVersion!==version||restorePoint!==undefined||confirmRestore!==undefined)throw fail("Check again and select the current stable Music Assistant update.");
+        }else{
+          if(!build||version===release.currentVersion)throw fail("Check releases and select a different official Music Assistant build.");
+          if(build.requiresRestore){
+            if(typeof restorePoint!=="string"||!build.restorePoints?.includes(restorePoint)||confirmRestore!=="RESTORE_MUSIC_ASSISTANT_SNAPSHOT")throw fail("Select a compatible restore point and confirm that its saved data will be restored.");
+          }else if(restorePoint!==undefined||confirmRestore!==undefined)throw fail("Restore selection is only valid for an older build.");
+        }
         await this.assertIdle();saved.attempts[key]=version;this.saveState(saved);
-        const result=await this.host("POST","/music-updates/start",{version,confirm:"UPDATE_MUSIC_ASSISTANT"});
+        const result=await this.host("POST","/music-updates/start",{version,confirm:"UPDATE_MUSIC_ASSISTANT",...(restorePoint!==undefined?{restorePoint,confirmRestore}:{})});
         this.hostRunning=result.running;return result;
       }
       if(kind!=="apollo"||this.catalogData.apollo?.version!==version)throw fail("Check again and select the current stable Apollo release.");
@@ -179,6 +187,6 @@ function registerIntegrationUpdates(app,{manager,requireAdmin,isAdmin,track=task
   app.get("/api/v1/admin/music-maintenance",limit,requireAdmin,route(()=>({...manager.status(),hostJob:manager.hostJob||null})));
   app.put("/api/v1/admin/music-maintenance",limit,requireAdmin,route(req=>manager.configure(req.body)));
   app.post("/api/v1/admin/music-maintenance/check",limit,requireAdmin,route(()=>manager.check()));
-  app.post("/api/v1/admin/music-maintenance/install",limit,requireAdmin,route(req=>manager.install(req.body.kind,req.body.deviceId,req.body.version)));
+  app.post("/api/v1/admin/music-maintenance/install",limit,requireAdmin,route(req=>manager.install(req.body.kind,req.body.deviceId,req.body.version,{restorePoint:req.body.restorePoint,confirmRestore:req.body.confirmRestore})));
 }
 module.exports={IntegrationUpdates,registerIntegrationUpdates,apolloCandidate,apolloRelease,newer,POLICY,STATE};

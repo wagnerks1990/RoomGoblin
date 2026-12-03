@@ -34,6 +34,7 @@ class HostMusicUpdatesTests(unittest.TestCase):
             db.execute("CREATE TABLE saved (name TEXT)")
             db.execute("INSERT INTO saved VALUES ('original')")
         (self.data / "queue.json").write_text('["preserved-item"]')
+        (self.data / "settings.json").write_text('{"server_id":"fixture"}')
         self.item = {"Id": "container-1", "Image": "sha256:old", "State": {"Running": True},
             "Config": {"Image": IMAGE + ":2.10.8", "Env": ["PYTHONPATH=/data/.roomgoblin-compat"], "Entrypoint": ["/bin/sh"], "Cmd": ["/data/.roomgoblin-compat/wait-for-lan.sh"],
               "Labels": {"com.docker.compose.project.working_dir": str(self.deployment), "com.docker.compose.project.config_files": str(self.compose), "com.docker.compose.project": "music", "com.docker.compose.service": "music"}},
@@ -52,6 +53,7 @@ class HostMusicUpdatesTests(unittest.TestCase):
                 self.item["State"]["Running"] = True
             elif args[:2] == ["docker", "compose"] and "up" in args:
                 self.item["State"]["Running"] = True
+                self.item["Config"]["Image"] = next(line.split("image: ", 1)[1] for line in self.compose.read_text().splitlines() if "image: " in line)
                 if ":2.10.9" in self.compose.read_text():
                     self.item["Image"] = "sha256:new"
                     with sqlite3.connect(self.data / "library.db") as db:
@@ -90,6 +92,155 @@ class HostMusicUpdatesTests(unittest.TestCase):
         self.assertFalse((self.data / "new-schema.json").exists())
         self.assertEqual(json.loads((self.data / "queue.json").read_text()), ["preserved-item"])
         self.assertTrue((self.deployment / "data.roomgoblin-failed-123/new-schema.json").exists())
+
+    def test_official_versions_order_beta_rc_and_stable_without_nightlies(self):
+        versions = ["2.10.15", "2.11.0b7", "2.11.0b14", "2.11.0rc1", "2.11.0", "2.11.1"]
+        self.assertEqual(sorted(reversed(versions), key=module.version_key), versions)
+        for value in ("nightly", "latest", "3.0.0", "2.11.0.dev1", "2.11.0b7@sha256:bad", "../2.10.15"):
+            with self.assertRaises(RuntimeError):
+                module.version_key(value)
+
+    def test_catalog_accepts_only_official_non_draft_release_tags(self):
+        rows = [{"tag_name": "2.11.0b14", "prerelease": True}, {"tag_name": "2.10.15", "prerelease": False},
+                {"tag_name": "2.11.0rc1", "prerelease": True}, {"tag_name": "nightly", "prerelease": True},
+                {"tag_name": "2.11.0", "draft": True}, {"tag_name": "2.11.0b7", "prerelease": False}]
+        with patch.object(module, "public_json", return_value=rows):
+            self.assertEqual([r["version"] for r in module.releases()], ["2.11.0rc1", "2.11.0b14", "2.10.15"])
+        with patch.object(module, "public_json", return_value=rows[0]) as fetch:
+            self.assertEqual(module.release("2.11.0b14")["channel"], "beta")
+            self.assertTrue(fetch.call_args.args[0].endswith("/tags/2.11.0b14"))
+            with self.assertRaises(RuntimeError):
+                module.release()
+
+    def beta_with_stable_snapshot(self):
+        folder = self.manager.root / "100"
+        folder.mkdir(parents=True)
+        module.copy_data(self.data, folder / "data")
+        (folder / "compose").write_bytes(self.compose.read_bytes())
+        point = {**self.manager.inspect(), "id": "100", "version": "2.10.8", "startedAt": 1,
+                 "snapshotComplete": True, "serverId": "fixture"}
+        module.atomic_json(folder / "restore-point.json", point)
+        self.item["Config"]["Image"] = IMAGE + ":2.11.0b7"
+        self.compose.write_text(self.compose.read_text().replace("2.10.8", "2.11.0b7"))
+        with sqlite3.connect(self.data / "library.db") as db:
+            db.execute("UPDATE saved SET name='working-beta'")
+        return point
+
+    def run_downgrade(self, healthy, restore="100"):
+        self.manager.healthy = healthy
+        job = self.job()
+        job.update(serverId="fixture", restorePoint=restore)
+        with patch.object(module, "release", return_value={"version": "2.10.9"}), patch.object(module, "public_json", return_value={"server_id": "fixture", "server_version": "2.11.0b7"}):
+            self.manager.execute(job, SimpleNamespace(close=lambda: None))
+
+    def test_downgrade_uses_older_snapshot_and_retains_current_beta_backup(self):
+        self.beta_with_stable_snapshot()
+        original_run = self.core.run
+        def check_before_migration(args, timeout, check):
+            if args[:2] == ["docker", "compose"] and "up" in args:
+                with sqlite3.connect(self.data / "library.db") as db:
+                    self.assertEqual(db.execute("SELECT name FROM saved").fetchone()[0], "original")
+            return original_run(args, timeout, check)
+        self.core.run = check_before_migration
+        def healthy(version, _):
+            with sqlite3.connect(self.data / "library.db") as db:
+                self.assertEqual(db.execute("SELECT name FROM saved").fetchone()[0], "migrated")
+            # Fake Docker migration ran only after the old data was restored.
+        self.run_downgrade(healthy)
+        self.assertEqual(self.manager.read()["stage"], "succeeded")
+        with sqlite3.connect(self.manager.root / "123/data/library.db") as db:
+            self.assertEqual(db.execute("SELECT name FROM saved").fetchone()[0], "working-beta")
+        manifest = json.loads((self.manager.root / "123/restore-point.json").read_text())
+        self.assertEqual(manifest["version"], "2.11.0b7")
+        self.assertTrue((self.deployment / "data.roomgoblin-before-123").is_dir())
+
+    def test_failed_downgrade_rolls_back_to_matching_beta_image_and_data(self):
+        self.beta_with_stable_snapshot()
+        def healthy(version, _):
+            if version == "2.10.9":
+                raise RuntimeError("injected")
+        self.run_downgrade(healthy)
+        self.assertEqual(self.manager.read()["stage"], "rolled-back")
+        self.assertIn(":2.11.0b7", self.compose.read_text())
+        with sqlite3.connect(self.data / "library.db") as db:
+            self.assertEqual(db.execute("SELECT name FROM saved").fetchone()[0], "working-beta")
+
+    def test_downgrade_rejects_missing_cross_deployment_and_newer_data(self):
+        point = self.beta_with_stable_snapshot()
+        for change in ({"version": "2.11.0b7"}, {"serverId": "other"}, {"data": "/unrelated"}, {"snapshotComplete": False}):
+            module.atomic_json(self.manager.root / "100/restore-point.json", {**point, **change})
+            self.run_downgrade(lambda *_: None)
+            self.assertEqual(self.manager.read()["stage"], "failed")
+        self.run_downgrade(lambda *_: None, "../100")
+        self.assertFalse(any(command[:2] == ["docker", "stop"] for command in self.commands))
+
+    def test_legacy_cold_snapshot_is_preserved_before_job_replacement(self):
+        self.execute(lambda *_: None)
+        (self.manager.root / "123/restore-point.json").unlink()
+        current = self.manager.inspect()
+        points = self.manager.restore_points(current, "fixture")
+        self.assertEqual(points, [{"id": "123", "version": "2.10.8", "createdAt": 1}])
+        self.manager.preserve_legacy_point(current, "fixture")
+        self.manager.journal.unlink()
+        self.assertEqual(self.manager.restore_points(current, "fixture"), points)
+
+    def test_restore_point_cannot_relabel_another_stored_server_identity(self):
+        self.beta_with_stable_snapshot()
+        (self.manager.root / "100/data/settings.json").write_text('{"server_id":"replaced"}')
+        self.assertEqual(self.manager.restore_points(self.manager.inspect(), "fixture"), [])
+        self.run_downgrade(lambda *_: None)
+        self.assertEqual(self.manager.read()["stage"], "failed")
+        self.assertFalse(any(command[:2] == ["docker", "stop"] for command in self.commands))
+
+    def test_manual_start_requires_catalog_and_explicit_restore_confirmation(self):
+        self.beta_with_stable_snapshot()
+        self.manager.catalog = {"serverId": "fixture", "builds": [{"version": "2.10.9", "requiresRestore": True, "restorePoints": ["100"]}]}
+        self.manager.catalog_at = module.time.monotonic()
+        for extra in ({}, {"restorePoint": "100"}, {"restorePoint": "../100", "confirmRestore": "RESTORE_MUSIC_ASSISTANT_SNAPSHOT"}):
+            with self.assertRaises(RuntimeError):
+                self.manager.start({"version": "2.10.9", "confirm": "UPDATE_MUSIC_ASSISTANT", **extra})
+        with patch.object(module.threading, "Thread") as thread:
+            self.manager.start({"version": "2.10.9", "confirm": "UPDATE_MUSIC_ASSISTANT", "restorePoint": "100", "confirmRestore": "RESTORE_MUSIC_ASSISTANT_SNAPSHOT"})
+            thread.return_value.start.assert_called_once()
+            thread.call_args.kwargs["args"][1].close()
+
+    def test_catalog_marks_downgrades_and_never_automatically_replaces_beta_with_older_stable(self):
+        self.beta_with_stable_snapshot()
+        stable = {"version": "2.10.9", "channel": "stable", "url": "official"}
+        beta = {"version": "2.11.0b14", "channel": "beta", "url": "official"}
+        with patch.object(module, "release", return_value=stable), patch.object(module, "releases", return_value=[dict(stable), beta]), patch.object(module, "public_json", return_value={"server_id": "fixture", "server_version": "2.11.0b7"}):
+            catalog = self.manager.check_now()
+        self.assertFalse(catalog["available"])
+        self.assertEqual(catalog["currentVersion"], "2.11.0b7")
+        self.assertTrue(catalog["builds"][0]["requiresRestore"])
+        self.assertEqual(catalog["builds"][0]["restorePoints"], ["100"])
+        self.assertFalse(catalog["builds"][1]["requiresRestore"])
+
+    def test_mismatched_running_version_cannot_be_labelled_as_a_restore_point(self):
+        job = self.job()
+        job["serverId"] = "fixture"
+        with patch.object(module, "release", return_value={"version": "2.10.9"}), patch.object(module, "public_json", return_value={"server_id": "fixture", "server_version": "2.11.0b7"}):
+            self.manager.execute(job, SimpleNamespace(close=lambda: None))
+        self.assertEqual(self.manager.read()["stage"], "failed")
+        self.assertFalse(any(command[:2] == ["docker", "stop"] for command in self.commands))
+
+    def test_interrupted_selected_data_swap_restores_current_beta_on_restart(self):
+        self.beta_with_stable_snapshot()
+        save = self.manager.save
+        def interrupt(job, stage, **fields):
+            save(job, stage, **fields)
+            if stage == "restoring-selected":
+                # Simulate power loss between the two directory renames.
+                self.data.rename(self.data.with_name("data.roomgoblin-before-123"))
+                raise KeyboardInterrupt()
+        self.manager.save = interrupt
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_downgrade(lambda *_: None)
+        self.manager.save = save
+        self.manager.startup_recover()
+        self.assertEqual(self.manager.read()["stage"], "rolled-back")
+        with sqlite3.connect(self.data / "library.db") as db:
+            self.assertEqual(db.execute("SELECT name FROM saved").fetchone()[0], "working-beta")
 
     def test_health_waits_for_running_status_after_version_is_visible(self):
         states = ["starting", "starting", "running"]

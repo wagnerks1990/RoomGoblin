@@ -13,11 +13,17 @@
     const ma=checkbox(content,"Automatically update Music Assistant to stable releases"),recover=checkbox(content,"Recover an unresponsive Music Assistant service automatically");
     for(const input of [ma,recover])input.parentElement.style.display="block";
     const view={page,panel,status,info,devices,ma,recover,host,rows:new Map(),dirty:false};
+    const builds=el("label","Music Assistant build "),build=el("select"),restoreLabel=el("label","Restore saved Music Assistant data from "),restore=el("select"),buildHelp=el("p");
+    builds.append(build);restoreLabel.append(restore);builds.style.display="block";
+    build.setAttribute("aria-label","Music Assistant build");restore.setAttribute("aria-label","Restore saved Music Assistant data from");
+    Object.assign(view,{build,restore,restoreLabel,buildHelp});
+    build.addEventListener("change",()=>{view.selectedBuild=build.value;view.selectedRestore="";render()});
+    restore.addEventListener("change",()=>{view.selectedRestore=restore.value;render()});
     content.addEventListener("change",()=>{view.dirty=true});
     action(toolbar,"Save maintenance policy",()=>mutate(endpoint,{musicAssistant:ma.checked,recoverMusicAssistant:recover.checked,apollo:[...view.rows].filter(([,row])=>row.auto.checked).map(([id])=>id),playbackOutputs:Object.fromEntries([...view.rows].map(([id,row])=>[id,row.output.value]))},"PUT",()=>{view.dirty=false},"Maintenance policy saved."));
     action(toolbar,"Check stable updates",()=>mutate(endpoint+"/check",{},"POST",()=>{checking=true},"Stable release check requested."));
-    view.install=action(toolbar,"Update Music Assistant now",()=>install("musicAssistant",null,state?.catalog?.musicAssistant?.latestVersion));
-    content.append(info,host,devices,toolbar,status);panel.append(summary,content);
+    view.install=action(toolbar,"Deploy selected Music Assistant build",()=>install("musicAssistant",null,build.value,view));
+    content.append(info,host,builds,restoreLabel,buildHelp,devices,toolbar,status);panel.append(summary,content);
     (id==="music"?page.querySelectorAll(".musicPane")[4]:page)?.append(panel);views.push(view);
     panel.addEventListener("toggle",()=>{if(panel.open)refresh()});
   }
@@ -25,11 +31,25 @@
   function render(){
     for(const v of views){
       v.panel.hidden=!admin();
-      if(!state||!admin()){for(const input of v.panel.querySelectorAll("input,button"))input.disabled=true;continue}
+      if(!state||!admin()){for(const input of v.panel.querySelectorAll("input,button,select"))input.disabled=true;continue}
       if(!v.dirty){v.ma.checked=state.policy.musicAssistant;v.recover.checked=state.policy.recoverMusicAssistant}
       v.info.textContent=`Automatic updates wait for idle playback during ${state.window.start}–${state.window.end} in the appliance time zone. Recovery is limited to three service restarts per day. Link each Apollo to its music output for physical playback checks. Apollo reconnects automatically; firmware delivery is never blindly repeated.`;
       const ma=state.catalog?.musicAssistant,job=state.hostJob;
       v.host.textContent=[ma?.currentVersion?`Music Assistant ${ma.currentVersion}; latest stable ${ma.latestVersion}.`:"Check stable updates to load Music Assistant versions.",ma?.checking?"Checking…":"",ma?.error||"",job?`Last service operation: ${job.stage}${job.version?" · "+job.version:""}. ${job.error||""}`:""].filter(Boolean).join(" ");
+      const builds=ma?.builds|| (ma?.latestVersion?[{version:ma.latestVersion,channel:"stable"}]:[]);
+      const buildKey=JSON.stringify([builds,ma?.currentVersion]);
+      if(v.buildKey!==buildKey){
+        v.build.replaceChildren(...builds.map(b=>{const option=el("option",`${b.version} · ${b.channel}${b.version===ma.currentVersion?" · installed":""}`);option.value=b.version;return option}));
+        v.build.value=builds.some(b=>b.version===v.selectedBuild)?v.selectedBuild:ma?.latestVersion||"";v.buildKey=buildKey;
+      }
+      const selected=builds.find(b=>b.version===v.build.value),points=(ma?.restorePoints||[]).filter(p=>selected?.restorePoints?.includes(p.id));
+      const restoreKey=JSON.stringify([selected?.version,points]);
+      if(v.restoreKey!==restoreKey){
+        v.restore.replaceChildren(el("option","Select a restore point"),...points.map(p=>{const option=el("option",`${p.version} · ${new Date(p.createdAt).toLocaleString()}`);option.value=p.id;return option}));v.restore.options[0].value="";
+        v.restore.value=points.some(p=>p.id===v.selectedRestore)?v.selectedRestore:"";v.restoreKey=restoreKey;
+      }
+      v.restoreLabel.hidden=!selected?.requiresRestore;
+      v.buildHelp.textContent=selected?.requiresRestore?(points.length?"This older build requires restoring saved data. Changes made after the restore point will be reverted. Your current installation is backed up first for rollback.":"No compatible restore point is available for this older build. It cannot be deployed safely."):"Choose an official stable, beta or release-candidate build. Beta and release-candidate builds may contain defects. Automatic updates continue to follow stable releases.";
       const ids=new Set();
       for(const device of state.devices){
         ids.add(device.id);let row=v.rows.get(device.id);
@@ -49,7 +69,7 @@
       for(const [id,row]of v.rows)if(!ids.has(id)){row.root.remove();v.rows.delete(id)}
       v.status.textContent=(messageError?message:pollError||message)||state.error||"";
       for(const button of v.panel.querySelectorAll(".toolbar button"))button.disabled=busy;
-      v.install.disabled=busy||state.busy||!ma?.available||ma.checking;
+      v.install.disabled=busy||state.busy||!selected||selected.version===ma?.currentVersion||ma?.checking||!!ma?.error||(selected.requiresRestore&&!v.restore.value);
       for(const input of v.panel.querySelectorAll("input,select"))input.disabled=busy;
     }
   }
@@ -59,9 +79,13 @@
     catch(error){if(owner===auth&&admin()){message=error.message;messageError=true}}
     finally{busy=false;render();refresh()}
   }
-  function install(kind,deviceId,version){
-    if(!version||!confirm(`Install stable ${version}? Playback must be idle. Music Assistant keeps a cold rollback snapshot; Apollo will restart and must reconnect before success is reported.`))return;
-    mutate(endpoint+"/install",{kind,deviceId,version},"POST",()=>{},"Update requested. Keep this status open to verify completion.");
+  function install(kind,deviceId,version,view){
+    const build=state?.catalog?.musicAssistant?.builds?.find(b=>b.version===version),point=state?.catalog?.musicAssistant?.restorePoints?.find(p=>p.id===view?.restore.value);
+    const restore=kind==="musicAssistant"&&build?.requiresRestore;
+    if(restore&&!point)return;
+    const prompt=kind==="musicAssistant"?`Deploy Music Assistant ${version}? Playback must be idle. ${restore?`Restore saved ${point.version} data from ${new Date(point.createdAt).toLocaleString()}? Changes after that restore point will be reverted. `:""}The current image and data will be backed up first for rollback.`:`Install stable ${version}? Playback must be idle. Apollo will restart and must reconnect before success is reported.`;
+    if(!version||!confirm(prompt))return;
+    mutate(endpoint+"/install",{kind,deviceId,version,...(restore?{restorePoint:point.id,confirmRestore:"RESTORE_MUSIC_ASSISTANT_SNAPSHOT"}:{})},"POST",()=>{},"Update requested. Keep this status open to verify completion.");
   }
   async function refresh(){
     render();if(!visible()||busy||loading)return;loading=true;const owner=auth,readRevision=revision;
@@ -71,7 +95,7 @@
       state=result;pollError="";checking=!!result.catalog?.musicAssistant?.checking;
     }catch(error){if(owner===auth&&readRevision===revision&&admin())pollError=`Connection check failed: ${error.message}. Retrying…`}finally{loading=false;render()}
   }
-  window.addEventListener("roomgoblin:authchange",()=>{auth++;revision++;state=null;message="";messageError=false;pollError="";checking=false;for(const v of views){v.dirty=false;v.devices.replaceChildren();v.rows.clear();v.host.textContent="";v.status.textContent=""}render();refresh()});
+  window.addEventListener("roomgoblin:authchange",()=>{auth++;revision++;state=null;message="";messageError=false;pollError="";checking=false;for(const v of views){v.dirty=false;v.selectedBuild="";v.selectedRestore="";v.buildKey=null;v.restoreKey=null;v.build.replaceChildren();v.restore.replaceChildren();v.devices.replaceChildren();v.rows.clear();v.host.textContent="";v.status.textContent=""}render();refresh()});
   new MutationObserver(()=>{render();refresh()}).observe(document.querySelector("main")||document.body,{attributes:true,attributeFilter:["class"],subtree:true});
   setInterval(refresh,10000);render();
 })();

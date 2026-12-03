@@ -9,13 +9,15 @@ class IntegrationUpdateBrowserTests(unittest.TestCase):
     page = workspaces.WorkspaceBrowserTests.page
     evidence = workspaces.WorkspaceBrowserTests.evidence
 
-    def open_panel(self, width=1440, playback_health=None):
+    def open_panel(self, width=1440, playback_health=None, builds=None):
         state = {"ok": True, "policy": {"musicAssistant": False, "recoverMusicAssistant": False, "apollo": []},
                  "window": {"start": "02:00", "end": "04:00"}, "busy": False, "outputs": [{"id": "speaker", "name": "Test speaker"}],
                  "devices": [{"id": "test-apollo", "name": "Test Apollo", "online": True, "version": "26.9.21.1",
                               "candidate": {"available": True, "latestVersion": "26.10.30.1"}, "playbackHealth": playback_health}],
                  "catalog": {"musicAssistant": {"available": True, "currentVersion": "2.10.8", "latestVersion": "2.10.9"}, "apollo": {"version": "26.10.30.1"}}}
         requests = []
+        if builds:
+            state['catalog']['musicAssistant'].update(builds)
         def transport(route, target):
             if target.startswith('/api/v1/admin/music-maintenance'):
                 if route.request.method == 'PUT':
@@ -37,6 +39,40 @@ class IntegrationUpdateBrowserTests(unittest.TestCase):
         panel.locator('summary').click()
         panel.get_by_text('Music Assistant 2.10.8;', exact=False).wait_for()
         return page, errors, panel, requests
+
+    def test_exact_build_draft_and_explicit_snapshot_confirmation_survive_poll(self):
+        catalog = {'builds': [{'version': '2.11.0b14', 'channel': 'beta', 'requiresRestore': False},
+                              {'version': '2.10.9', 'channel': 'stable', 'requiresRestore': True, 'restorePoints': ['123']},
+                              {'version': '2.9.13', 'channel': 'stable', 'requiresRestore': True, 'restorePoints': []}],
+                   'restorePoints': [{'id': '123', 'version': '2.10.8', 'createdAt': 1700000000000}]}
+        page, errors, panel, requests = self.open_panel(390, builds=catalog)
+        build = panel.get_by_label('Music Assistant build', exact=True)
+        deploy = panel.get_by_role('button', name='Deploy selected Music Assistant build', exact=True)
+        build.select_option('2.9.13')
+        self.assertTrue(deploy.is_disabled())
+        panel.get_by_text('No compatible restore point', exact=False).wait_for()
+        build.select_option('2.10.9')
+        self.assertTrue(deploy.is_disabled())
+        panel.get_by_label('Restore saved Music Assistant data from', exact=True).select_option('123')
+        panel.get_by_role('button', name='Check stable updates', exact=True).click()
+        panel.get_by_text('Stable release check requested.', exact=True).wait_for()
+        self.assertEqual(build.input_value(), '2.10.9')
+        self.assertEqual(panel.get_by_label('Restore saved Music Assistant data from', exact=True).input_value(), '123')
+        page.remove_listener('dialog', page._fixture_dialog_handler)
+        prompts = []
+        def accept(dialog):
+            prompts.append(dialog.message)
+            dialog.accept()
+        page.once('dialog', accept)
+        deploy.click()
+        panel.get_by_text('Playback is active; wait until idle.', exact=True).wait_for()
+        self.assertIn('Changes after that restore point will be reverted.', prompts[0])
+        self.assertEqual(requests[-1], {'kind': 'musicAssistant', 'deviceId': None, 'version': '2.10.9',
+                                      'restorePoint': '123', 'confirmRestore': 'RESTORE_MUSIC_ASSISTANT_SNAPSHOT'})
+        build.select_option('2.11.0b14')
+        self.assertTrue(deploy.is_enabled())
+        self.assertFalse(panel.get_by_label('Restore saved Music Assistant data from', exact=True).is_visible())
+        self.evidence(page, errors, 'music-build-selector-mobile')
 
     def test_stale_monitoring_warning_survives_poll_and_clears_only_after_relink(self):
         warning = 'Playback monitoring needs relinking. Check stable updates, select the correct playback health output and save the maintenance policy.'

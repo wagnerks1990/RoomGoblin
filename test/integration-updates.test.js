@@ -13,6 +13,27 @@ test("Apollo catalog requires pinned project, stable channel and matching native
   for(const change of [d=>d.online=false,d=>d.enabled=false,d=>d.info.project_name="other",d=>d.info.model="other",d=>d.states["select:0:2"].state="Beta",d=>d.info.project_version="different",d=>d.entities.push({...d.entities[0]})]){const d=device();change(d);assert.equal(apolloCandidate(d),null)}
   assert.equal(newer("26.10.1.1","26.9.30.1"),true);assert.equal(newer("26.9.1.1","26.10.1.1"),false);
 });
+
+test("manual Music Assistant build selection forwards only confirmed compatible restoration",async()=>{
+  const h=fixture();await h.manager.check();
+  h.manager.catalogData.musicAssistant={...h.manager.catalogData.musicAssistant,currentVersion:"2.11.0b7",available:false,builds:[
+    {version:"2.11.0b14",requiresRestore:false,restorePoints:[]},
+    {version:"2.10.9",requiresRestore:true,restorePoints:["123"]}
+  ]};
+  for(const options of [{},{restorePoint:"123"},{restorePoint:"other",confirmRestore:"RESTORE_MUSIC_ASSISTANT_SNAPSHOT"}])await assert.rejects(h.manager.install("musicAssistant",null,"2.10.9",options),/restore point/);
+  await assert.rejects(h.manager.install("musicAssistant",null,"2.11.0b14",{automatic:true}),/stable/);
+  await assert.rejects(h.manager.install("musicAssistant",null,"nightly"),/official/);
+  await h.manager.install("musicAssistant",null,"2.10.9",{restorePoint:"123",confirmRestore:"RESTORE_MUSIC_ASSISTANT_SNAPSHOT"});
+  assert.deepEqual(h.calls.at(-1),["POST","/music-updates/start",{version:"2.10.9",confirm:"UPDATE_MUSIC_ASSISTANT",restorePoint:"123",confirmRestore:"RESTORE_MUSIC_ASSISTANT_SNAPSHOT"}]);
+});
+
+test("manual beta upgrade retains idle and local server identity admission",async()=>{
+  const h=fixture();await h.manager.check();
+  h.manager.catalogData.musicAssistant.builds=[{version:"2.11.0b14",requiresRestore:false,restorePoints:[]}];
+  h.idle(false);await assert.rejects(h.manager.install("musicAssistant",null,"2.11.0b14"),/idle/);
+  h.idle(true);await h.manager.install("musicAssistant",null,"2.11.0b14");
+  assert.deepEqual(h.calls.at(-1)[2],{version:"2.11.0b14",confirm:"UPDATE_MUSIC_ASSISTANT"});
+});
 test("prototype property names cannot become firmware journal keys",async()=>{
   for(const id of ["__proto__","constructor","prototype"]){
     const h=fixture();h.devices[0].id=id;
