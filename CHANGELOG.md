@@ -9,6 +9,16 @@
   queue. Report provider/station repair guidance, retain bounded scheduled recovery,
   and stop replaying explicit Music Assistant API rejections over HTTP.
 
+- Document the merged discussion fixes, historical deployment checks and remaining
+  model/Schoology qualification limits. Correct the zero-grade review contract.
+
+- Patch fast-xml-parser to 5.12.1 for GHSA-7cfw-w2rf-f3jc and bound the
+  malformed-attribute regression check while preserving LTI XML validation.
+
+- Add a shared responsive RoomGoblin services menu for room controls, teacher work,
+  Chess, Mario Kart, display/lab tools and configured AI/media services, with
+  permission-aware links and unchanged student gateway restrictions.
+
 - Update the existing `ws` dependency to 8.23.1 for the automatic-pong memory
   exhaustion advisory GHSA-37g9-w4hg-h9qr; preserve the game relay API and audit gate.
 

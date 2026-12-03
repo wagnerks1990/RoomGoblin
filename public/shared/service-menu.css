@@ -1,0 +1,10 @@
+/* Explicit operator opt-in; never loaded by receiver, public play or SCORM pages. */
+body .rg-service-menu{box-sizing:border-box;margin:0;padding:10px 20px;border:0;border-bottom:1px solid var(--rg-line,#3b4d62);background:var(--rg-bg,#101b2c);color:var(--rg-text,#e5edf5);font:14px/1.5 system-ui,sans-serif;}
+body .rg-service-menu>summary{display:list-item;cursor:pointer;font-weight:650;padding:4px 0;margin:0;border:0;color:inherit;}
+body .rg-service-menu>nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:10px 0 0;padding:0;}
+body .rg-service-menu a{display:inline-flex;align-items:center;min-height:40px;padding:6px 10px;border:1px solid transparent;border-radius:7px;color:var(--rg-text,#e5edf5);text-decoration:none;overflow-wrap:anywhere;max-width:100%;box-sizing:border-box;}
+body .rg-service-menu a:hover,body .rg-service-menu a[aria-current]{background:var(--rg-surface,#1e293b);border-color:var(--rg-line,#637b94);text-decoration:underline;text-underline-offset:4px;}
+body .rg-service-menu :focus-visible{outline:3px solid var(--rg-focus,#80e3d2);outline-offset:2px;}
+body .rg-service-menu [hidden]{display:none!important;}
+body .rg-service-tools{display:contents;}
+@media(max-width:600px){body .rg-service-menu{padding:10px 14px;}body .rg-service-menu>nav{align-items:stretch;}body .rg-service-menu a{flex:1 1 180px;}}
