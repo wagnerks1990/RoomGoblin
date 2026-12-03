@@ -2,6 +2,11 @@
 
 RoomGoblin automations are stored in SQLite and execute through one canonical ordered action sequence. The schedule decides **when** an automation starts; each action decides **whether it participates on each pass** through that sequence.
 
+For Mario Kart standings, use the existing Website action and the
+[leaderboard automation setup](MARIO-KART-LEADERBOARD-AUTOMATIONS.md). It documents
+the required receiver-origin URL, silent playback, manual/scheduled display,
+content rotation and explicit replacement after a dwell.
+
 ## Per-action dwell timing
 
 Actions execute in canonical order. Each action's `repeatDelaySeconds` is the **stay/dwell time after that action is applied and before RoomGoblin advances to the next eligible action**. `delaySeconds` remains a pre-action wait.
