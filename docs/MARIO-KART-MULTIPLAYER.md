@@ -16,38 +16,49 @@ connected available drivers, race counts, finishes, wins, podiums, DNFs and best
 times. The page refreshes every three seconds without replacing event-setup drafts.
 All monitoring APIs recheck class ownership and teacher capability.
 
-### Standings and live-game views (development)
+### Standings, live game and display selection (development)
 
-Each event offers **Leaderboard, players & stats** and **Leaderboard + live game**.
-Both open `/learn/mariokart/board?activity=<assignment UUID>&event=<event UUID>`;
-the live version adds `&view=live`. These are teacher-authenticated, event-scoped
-views. The live version renders the actual read-only game spectator beside the
-standings, waits through lobbies/loading and follows the next heat automatically.
-Polling keeps the existing spectator frame while the same heat remains active.
-It never joins a driving seat or sends gameplay input. Teacher session, assignment
-closure/pause and event enablement remain authorization boundaries for watching.
+Public viewing starts at `/mariokart`. It lists at most 100 explicitly published,
+enabled events whose assignment and publishing owner retain access. Select an
+event and choose standings or standings plus live game. Direct links are
+`/mariokart?event=<event UUID>` and the same URL with `&view=live`. Neither view
+requires a login. The previous `/mariokart/leaderboard` paths remain compatible;
+old `/learn/mariokart/board?activity=...&event=...` links redirect only when the
+assignment matches the published event. Teacher controls stay in `/learn`.
 
-The published `/mariokart/leaderboard?event=<event UUID>` uses the same Grand Prix
-theme: checkered stripe, medal-colored podium cards, ranked racing statistics and
-starting grid. It additionally projects connected reduced aliases/characters,
-queue count and available-player count. It exposes no connection IDs, private
-bearers or teacher credentials. This public version does **not** expose the game
-spectator or private game assets; adding `view=live` cannot enable them.
+**Send board to displays** opens the same picker used by the Chess Control Center.
+Choose a view and one or more enabled receivers, then Send. If needed, sending
+explicitly publishes the event's reduced read-only views. The command uses normal
+teacher/control authorization, fresh publication checks, announcement priority and
+dedicated-display reservations. Selection remains stable while the race desk polls.
+Offline receivers retain the selected content for reconnect. No power, routing,
+saved schedule, grade or attendance action is added. Return to scheduled content
+through the existing Room controls command.
 
-Racing statistics count terminal finished/aborted heats; current lobbies, loading
-and active races appear in the starting grid instead. Wins, podiums and best times
-still require a finished heat. Aborted seats may count as races/DNFs, never wins.
-All results remain client-reported. Boards refresh every five seconds with one
-bounded request at a time and clear displayed data/live frames on read failures.
+Modern receivers resolve the validated board selection against their own origin,
+keeping local availability independent of Cloudflare or internet connectivity.
+Published pages and their read-only data/assets also permit embedding in the
+receiver's cross-origin opaque iframe sandbox. Native teacher pages keep their
+existing frame/authentication boundaries. Public viewers never receive cookies,
+teacher tickets or participant bearers from the board APIs.
 
-These board changes require a reviewed deployment and do not modify automations.
-The companion multiplayer-only v3 package retains the existing connection and game
-assets. Its client fixes delayed enrollment/list requests overriding a later Solo
-choice and only treats a bearer as enrolled after the LMS save/enrollment succeeds.
-Existing v2 packages remain compatible with the backend; replace the Schoology ZIP
-to receive those client fixes. No questions, completion writes or grade writes are
-added.
-The combined view needs a teacher browser session and is not an anonymous TV URL.
+Live graphics use the matching reviewed game build with a standalone read-only
+adapter. Four-seat poses and at most 32 recent item events are sampled every
+250 ms with one request at a time and an eight-second deadline. New viewers skip
+historical item events. Every sample and game asset request rechecks publication,
+event enablement, assignment closure and publishing-owner access; paused events
+stop the live sample. No socket authentication, player seat, enrollment or write
+endpoint is exposed to anonymous viewers. The game uses ephemeral presentation
+storage and anonymous image loads, so receiver sandbox restrictions do not break
+storage or canvas texture reads. Teacher play/watch assets remain private; the
+public game files use a distinct event-scoped exact route/extension allowlist and
+real-path containment inside the installed reviewed game tree.
+
+Race statistics count terminal finished/aborted heats; wins, podiums and best times
+require a finished heat. Boards retain the Grand Prix styling and refresh rankings
+every five seconds. These are client-reported racing results, not server-authority
+simulation or verified identities. Changes require validation and deployment;
+Schoology/device/physical-TV acceptance is separate from local browser checks.
 
 Teachers can move a waiting driver up/down, remove that driver to **Available online
 players**, and add that connected driver back to a heat/queue. Removal keeps the
@@ -85,15 +96,15 @@ readable private directory, then import as the normal application UID/GID.
 
 **Publish read-only leaderboard** opts an event into
 `/mariokart/leaderboard?event=<event UUID>` on the already configured student origin.
-The page updates every five seconds and shows the event title, reduced aliases and
-racing stats only. It contains no participant IDs, private tokens, answers or grades.
+The standings update every five seconds and show the event title, reduced aliases,
+racing stats and starting grid. The optional live view adds read-only race graphics. It contains no participant IDs, private tokens, answers or grades.
 Unpublish, event disable, assignment closure, owner revocation or disabled direct
 access removes the projection. No new tunnel routes or administrator Access changes
 are required; `/learn/mariokart` remains on the protected teacher origin.
 
 For on-demand, scheduled or rotating TV content, use the existing Website action
-with the board on the receiver's own RoomGoblin origin. The public sharing URL
-cannot be embedded across origins. Follow the [complete leaderboard automation
+with the board on the receiver's own RoomGoblin origin. Published Mario Kart views can be embedded without viewer credentials; native
+receiver-local URLs keep classroom availability independent of remote access. Follow the [complete leaderboard automation
 guide](MARIO-KART-LEADERBOARD-AUTOMATIONS.md) for URL construction, silent settings,
 dwell/return behavior, priority rules, troubleshooting and verified limits.
 

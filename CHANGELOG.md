@@ -5,6 +5,12 @@
 
 ## Unreleased
 
+- Add a shared Send to displays picker for chess and Mario Kart leaderboards,
+  using receiver-local board URLs and normal protected command dispatch.
+  Publish Mario Kart standings and real race spectators without viewer login at
+  `/mariokart`, retain old links, and support receiver iframe sandboxes with a
+  bounded read-only live projection and event-scoped reviewed game assets.
+
 - Teach during chess play with a guided-game entry, concise prompts beside the
   board, progressive explanations and explicit visual move cues. Keep references
   collapsed and retain server authorization, saved games and participation rules.

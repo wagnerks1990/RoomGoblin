@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs'),crypto=require('node:crypto');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../public/learn/kart-scorm/kart-client.js'),'utf8');
 const turn=()=>new Promise(resolve=>setImmediate(resolve));
-async function until(predicate){for(let i=0;i<100;i++){if(predicate())return;await turn();}throw Error('Client did not reach expected state.');}
+async function until(predicate){const deadline=Date.now()+5000;while(Date.now()<deadline){if(predicate())return;await new Promise(resolve=>setTimeout(resolve,5));}throw Error('Client did not reach expected state.');}
 function fixture(){
  const nodes=new Map(),calls=[];let saves=true;
  function element(){return {textContent:'',src:'',children:[],append(...items){this.children.push(...items);for(const x of items)if(x.id)nodes.set('#'+x.id,x);},replaceChildren(...items){this.children=items;},setAttribute(){}};}
@@ -29,7 +29,7 @@ test('delayed event listing cannot join a heat after the multiplayer intent chan
  assert(!f.nodes.get('#game').src.includes('players='));assert.match(f.nodes.get('#kart-board').textContent,/Solo play selected/);
 });
 test('failed LMS saves never mark a private credential as enrolled or skip the next enrollment attempt',async()=>{
- const f=fixture();f.setSave(false);f.nodes.get('#classroom-race').onclick();await turn();await turn();
+ const f=fixture();f.setSave(false);f.nodes.get('#classroom-race').onclick();await until(()=>f.nodes.get('#kart-board').textContent.includes('Save the private race credential'));
  assert.equal(f.calls.length,0);assert.match(f.nodes.get('#kart-board').textContent,/Save the private race credential/);
  f.setSave(true);f.nodes.get('#classroom-race').onclick();await until(()=>f.calls.length===1);
  assert(f.calls[0].url.endsWith('/enroll'));assert.match(f.calls[0].options.headers.Authorization,/^RoomGoblin-Assignment /);
