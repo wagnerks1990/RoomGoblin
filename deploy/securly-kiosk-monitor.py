@@ -178,6 +178,7 @@ def main():
     browser = None
     failures, delay, retry_at, started = 0, 15, 0, 0
     screen_on = None
+    confirmed = False
     try:
         while running:
             active = scheduled(datetime.datetime.now(zone))
@@ -200,6 +201,7 @@ def main():
                         browser = Browser(url)
                         started = time.monotonic()
                         failures = 0
+                        confirmed = False
                         log('Browser started; checking page responsiveness')
                     except Exception:
                         log('Browser startup failed; retry delayed')
@@ -211,6 +213,9 @@ def main():
                     except Exception:
                         healthy = False
                     failures = 0 if healthy else failures + 1
+                    if healthy and not confirmed:
+                        log('Kiosk page loaded and responsive')
+                        confirmed = True
                     if healthy and now - started >= 300:
                         delay = 15
                     if failures >= 3 and now - started >= 90:
