@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Theme Mario Kart standings as a Grand Prix board with podiums, connected drivers,
+  queue counts and racing stats. Add a teacher-only standings/live-game view that
+  follows heats without joining a seat. Exclude active heats from recorded race
+  statistics and recheck closed/paused assignments for spectator connections.
+
 - Add optional Securly console kiosk page monitoring with bounded browser recovery
   and Monday-Friday 07:00-15:00 Eastern screen hours. Existing hosts require a
   separate monitor installation and kiosk restart; physical acceptance is pending.

@@ -21,6 +21,14 @@ test('race portal and private assets require teacher login; student gateway expo
  assert.equal((await f.call('/monitor','GET',undefined,f.a)).status,403);
  assert.equal(allowedPath('GET','/learn/mariokart'),false);assert.equal(allowedPath('GET','/learn/mariokart/watch'),false);assert.equal(allowedPath('GET','/learn/mariokart/game/index.html'),false);
  assert.equal(allowedPath('GET','/mariokart/leaderboard'),true);assert.equal(allowedPath('POST','/api/v1/mariokart/leaderboard/'+f.event),false);
+ assert.equal(allowedPath('GET','/mariokart/leaderboard/board.css'),true);
+ for(const path of ['/learn/mariokart/board','/mariokart/leaderboard/game/index.html','/mariokart/leaderboard/board.css/extra','/mariokart/leaderboard/%62oard.css'])assert.equal(allowedPath('GET',path),false);
+ assert.equal(allowedPath('POST','/mariokart/leaderboard/board.css'),false);
+ const board='/learn/mariokart/board?activity='+f.id+'&event='+f.event+'&view=live';
+ assert.equal((await fetch(f.base+board,{redirect:'manual'})).status,302);
+ assert.equal((await f.rawRequest(f.admin,board)).status,200);
+ const other=f.learning.portal.createAssignment(f.admin,f.classId,{title:'Other game',points:50});
+ assert.equal((await f.rawRequest(f.admin,board.replace(f.id,other))).status,404);
  const config=await f.rawRequest(f.admin,'/learn/mariokart/play/kart-config.js?activity='+f.id);assert.equal(config.status,200);assert(config.body.toString().includes('"teacher":true'));assert(!config.body.toString().includes('enrollmentKey'));
 });
 test('teacher joins the real player queue with a session-bound play ticket, without student enrollment or admin authority on the socket',async t=>{
@@ -63,4 +71,41 @@ test('empty lobbies are retired so new arrivals receive a fresh matchmaking wait
  for(let i=0;i<100&&f.learning.kart.rooms.has(f.event);i++)await new Promise(r=>setTimeout(r,5));
  assert.equal(f.learning.kart.rooms.has(f.event),false);assert.equal(f.learning.kart.heat(f.event).status,'aborted');
  const next=await f.connect(await f.enroll());await f.wait(next,'room');assert.notEqual(f.learning.kart.heat(f.event).id,previous);
+});
+
+test('published starting grids expose only reduced aliases and counts; active seats are not recorded races',async t=>{
+ const f=await setup(t),players=await f.grid();
+ const queued=await f.connect(await f.enroll('Queued PRIVATE-SURNAME'));await f.wait(queued,'queued');
+ await f.call('/events/'+f.event+'/leaderboard','PUT',{enabled:true});
+ const path='/api/v1/mariokart/leaderboard/'+f.event;
+ let board=(await f.rawRequest(null,path)).body;
+ assert.equal(board.live.status,'racing');assert.equal(board.live.players.length,2);assert.equal(board.live.queued,1);assert.deepEqual(board.stats,[]);
+ assert.deepEqual(Object.keys(board.live.players[0]).sort(),['alias','character','seat']);
+ assert(!/PRIVATE-SURNAME|userId|entryId|activity_id|token|reportedId/.test(JSON.stringify(board)));
+ const entry=(await f.call('/monitor')).body.events[0].queue[0].entryId;
+ await f.call('/events/'+f.event+'/queue','POST',{entryId:entry,action:'remove'});await f.wait(queued,'bench');
+ board=(await f.rawRequest(null,path)).body;assert.equal(board.live.queued,0);assert.equal(board.live.available,1);
+ f.learning.settings(f.admin,f.id,{open:false});assert.equal((await f.rawRequest(null,path)).status,404);
+});
+
+test('spectators lose access when the assignment closes, including existing watch tickets',async t=>{
+ const f=await setup(t);await f.grid();const token=await f.credential('watch'),watcher=await f.connect(token,'watch');await f.wait(watcher,'start');
+ f.learning.settings(f.admin,f.id,{open:false});
+ const rejected=await f.connect(token,'watch');await f.wait(rejected,'error');
+ watcher.send(JSON.stringify({t:'ping'}));await f.wait(watcher,'error');
+});
+
+test('spectator periodic sweep rechecks event availability without waiting for a heartbeat',async t=>{
+ const f=await setup(t);await f.grid();const watcher=await f.connect(await f.credential('watch'),'watch');await f.wait(watcher,'start');
+ const closed=new Promise(resolve=>watcher.once('close',resolve));
+ f.learning.db.prepare('UPDATE learning_kart_events SET enabled=0 WHERE id=?').run(f.event);
+ f.learning.kart.portal.tick();await closed;assert.equal(watcher.readyState,WebSocket.CLOSED);
+});
+
+test('paused assignments deny new spectators and close existing watchers',async t=>{
+ const f=await setup(t);await f.grid();const token=await f.credential('watch'),watcher=await f.connect(token,'watch');await f.wait(watcher,'start');
+ const closed=new Promise(resolve=>watcher.once('close',resolve));
+ const response=await f.rawRequest(f.admin,'/api/v1/learning/teacher/activities/'+f.id+'/command','PUT',{paused:true,stage:1,hint:'',version:0});assert.equal(response.status,200);
+ const rejected=await f.connect(token,'watch');await f.wait(rejected,'error');
+ f.learning.kart.portal.tick();await closed;assert.equal(watcher.readyState,WebSocket.CLOSED);
 });

@@ -47,6 +47,28 @@ try:
   desk.get_by_role('button',name='Publish read-only leaderboard',exact=True).click()
   desk.get_by_role('link',name='Open leaderboard URL',exact=True).wait_for(timeout=30000)
   results.append({'test':'Teacher publishes a separate read-only leaderboard URL','passed':True})
+  board=context.new_page();board.goto(info['teacherUrl']+'/mariokart/leaderboard?event='+info['eventId'])
+  board.locator('#drivers .driver').first.wait_for(timeout=30000)
+  assert board.locator('#drivers .driver').count()==2
+  assert board.locator('#live-panel').is_hidden()
+  assert 'Luigi Raceway' in board.locator('#course').inner_text()
+  assert board.locator('#totals .total').count()==4
+  board.screenshot(path=str(reports/'leaderboard-players-stats.png'),full_page=True)
+  board.set_viewport_size({'width':390,'height':844})
+  assert board.evaluate('document.documentElement.scrollWidth <= innerWidth')
+  results.append({'test':'Published themed board shows reduced players, queue counts and responsive stats without a game socket','passed':True})
+  desk.get_by_role('button',name='Close viewer',exact=True).click()
+  combined=context.new_page();combined.goto(info['teacherUrl']+'/learn/mariokart/board?'+ 'activity='+info['activityId']+'&event='+info['eventId']+'&view=live')
+  combined.wait_for_function("document.querySelector('#live-game').contentWindow.document.querySelector('#game')?.contentWindow.__game?.karts.length===2",timeout=90000)
+  combined.frames[-1].wait_for_function('__game.karts.every(k=>k.remote && !k.isPlayer)',timeout=30000)
+  frame_element=combined.locator('#live-game').element_handle()
+  combined.wait_for_timeout(5500)
+  assert combined.locator('#live-game').element_handle().evaluate('(el, original)=>el===original',frame_element)
+  assert combined.locator('#live-panel').is_visible()
+  combined.screenshot(path=str(reports/'leaderboard-live-game.png'),full_page=True)
+  results.append({'test':'Combined board renders actual remote game graphics and keeps its spectator frame across polling','passed':True})
+  combined.close();board.close()
+
   with desk.expect_popup() as popup:
    desk.get_by_role('link',name='Join this event & play',exact=True).click()
   play=popup.value

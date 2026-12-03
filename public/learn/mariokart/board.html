@@ -1,1 +1,16 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mario Kart leaderboard · RoomGoblin</title><script src="/mariokart/leaderboard/board.js" defer></script><style>body{font:18px system-ui;margin:0;background:#0c1423;color:#eef9f7}main{max-width:1100px;margin:3rem auto;padding:1.5rem}h1{font-size:2.4rem}p{color:#a7d9ce}table{border-collapse:collapse;width:100%;margin:2rem 0}th,td{text-align:left;padding:1rem .7rem;border-bottom:1px solid #36505d}th{color:#8deccf}.label{letter-spacing:.16em;font-size:.8rem;color:#5edac0}a{color:#8deccf}</style></head><body><main><div class="label">ROOMGOBLIN · MARIO KART 64</div><h1 id="title">Classroom leaderboard</h1><p id="status" role="status">Loading published standings…</p><div id="board"></div><p>Client-reported racing results · no grades or learner credentials</p></main></body></html>
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mario Kart 64 standings · RoomGoblin</title>
+<link rel="stylesheet" href="/mariokart/leaderboard/board.css"><script src="/mariokart/leaderboard/board.js" defer></script>
+</head><body><main>
+<header class="race-header"><div><p class="eyebrow">ROOMGOBLIN · CLASSROOM GRAND PRIX</p><h1>Mario Kart <span>64</span></h1><p id="title" class="event-title">Classroom Grand Prix</p><p id="course">Race standings</p></div><span class="cup" aria-hidden="true">★</span></header>
+<p id="status" role="status">Connecting to the race desk…</p>
+<section id="totals" class="totals" aria-label="Race statistics"></section>
+<div class="race-layout">
+<section id="live-panel" class="panel live-panel" hidden><div class="panel-heading"><h2>On the track</h2><span class="badge">LIVE GAME</span></div><p id="live-status" role="status">Waiting for the next race.</p><iframe id="live-game" title="Live Mario Kart race" allow="fullscreen" hidden></iframe></section>
+<section class="panel standings"><div class="panel-heading"><h2>Grand Prix standings</h2><span class="badge">WINS · FINISHES · BEST TIME</span></div><div id="podium" class="podium"></div><div id="board" class="table-scroll"></div></section>
+</div>
+<section class="panel drivers-panel"><div class="panel-heading"><h2>Starting grid</h2><span id="heat-status" class="badge">WAITING</span></div><div id="drivers" class="drivers"></div></section>
+<footer>RoomGoblin · Client-reported racing results · No grades · Names are unverified race aliases</footer>
+</main></body></html>
