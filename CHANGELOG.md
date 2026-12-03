@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Document the merged discussion fixes, historical deployment checks and remaining
+  model/Schoology qualification limits. Correct the zero-grade review contract.
+
 - Patch fast-xml-parser to 5.12.1 for GHSA-7cfw-w2rf-f3jc and bound the
   malformed-attribute regression check while preserving LTI XML validation.
 
