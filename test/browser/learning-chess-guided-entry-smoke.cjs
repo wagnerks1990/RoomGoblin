@@ -17,4 +17,3 @@ const {fixture}=require('../helpers/learning-fixture'),{createChessPackage}=requ
  await lms.unrouteAll();await lms.evaluate(()=>{lessonMode='review';document.querySelector('#sco').src='index.html';});await sco.locator('#status').filter({hasText:/review|Review/}).waitFor();assert.equal(await sco.locator('#guided-game').isDisabled(),true);pass('SCORM review mode cannot start a guided game');
  assert.deepEqual({...f.learning.chess.row(multiplayer.id)},original);pass('Existing multiplayer match and history remain unchanged');assert.deepEqual(errors,[]);console.log(JSON.stringify({passed:checks.length,failed:0,skipped:0}));
 }finally{await browser.close();if(server)await new Promise(r=>server.close(r));await f.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
-
