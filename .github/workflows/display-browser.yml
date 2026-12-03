@@ -92,6 +92,9 @@ jobs:
             learning-chess-public-smoke \
             learning-chess-review-followup-smoke \
             learning-chess-teaching-coach-smoke \
+            learning-chess-guided-entry-smoke \
+            chess-guided-cues-smoke \
+            chess-guided-3d-smoke \
             learning-chess-teacher-tools-smoke \
             learning-chess-training-smoke \
             learning-chess-review-smoke \

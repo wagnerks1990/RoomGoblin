@@ -10,7 +10,7 @@
  const make=(tag,text)=>{const n=document.createElement(tag);n.textContent=String(text??'');return n;};
  const number=n=>Number.isFinite(Number(n))?Number(n):0;
  const average=n=>n===null||n===undefined?'—':number(n).toFixed(1);
- let activeConfirmation=null,confirmationId=0;const leaderboardCache=new WeakMap(),drawCache=new WeakMap();
+ let activeConfirmation=null,confirmationId=0,coachCueId=0;const leaderboardCache=new WeakMap(),drawCache=new WeakMap();
  const resultText=m=>m.status!=='finished'?'':m.reason==='queue expired'?'WAITING REQUEST EXPIRED · Start a new queue':m.reason==='queue cancelled'?'QUEUE CANCELLED':m.reason==='practice ended'?'PRACTICE ENDED':!m.result?'GAME CLOSED · '+m.reason:m.result==='draw'?'DRAW · '+m.reason:(m.reason==='checkmate'?'CHECKMATE · ':['resignation','forfeit'].includes(m.reason)?'FORFEIT · ':m.reason==='timeout'?'TIME OUT · ':'')+(m.result==='white'?'White':'Black')+' wins';
  class Board{
   constructor(root,{onMove,topPlayer,bottomPlayer,status,promotion,onViewChange}={}){
@@ -34,7 +34,7 @@
    listen('focusin',e=>{const square=e.target.closest('[data-square]')?.dataset.square;if(square){this.focusSquare=square;for(const [id,cell]of this.cells)cell.tabIndex=id===square?0:-1;}});
    listen('keydown',e=>{
     if(e.key==='Escape'){this.cancelPremove('Premove cancelled.');this.selected='';this.paintSelection();this.cancelDrag();return;}
-    const cells=[...root.children],index=cells.indexOf(e.target.closest('[data-square]'));if(index<0)return;
+    const cells=[...root.children].filter(cell=>cell.dataset.square),index=cells.indexOf(e.target.closest('[data-square]'));if(index<0)return;
     const row=Math.floor(index/8),col=index%8;let next=index;
     if(e.key==='ArrowLeft')next=row*8+Math.max(0,col-1);else if(e.key==='ArrowRight')next=row*8+Math.min(7,col+1);else if(e.key==='ArrowUp')next=Math.max(0,row-1)*8+col;else if(e.key==='ArrowDown')next=Math.min(7,row+1)*8+col;else if(e.key==='Home')next=e.ctrlKey?0:row*8;else if(e.key==='End')next=e.ctrlKey?63:row*8+7;else return;
     e.preventDefault();cells[next]?.focus();
@@ -44,6 +44,22 @@
    this.notice=make('p','');this.notice.className='cinema-notice';this.notice.setAttribute('role','status');root.after(this.notice);this.keyHelp=make('p','Keyboard: arrow keys move between squares; Enter or Space selects. Home/End moves along a row; Escape clears selection.');this.keyHelp.className='chess-key-help';root.after(this.keyHelp);
    this.premovePanel=make('div','');this.premovePanel.className='chess-premove';this.premoveStatus=make('span','');this.premoveStatus.setAttribute('role','status');this.premoveCancel=make('button','Cancel premove');this.premoveCancel.type='button';this.premoveCancel.onclick=()=>{this.cancelPremove('Premove cancelled.');this.paintSelection();};this.premovePanel.append(this.premoveStatus,this.premoveCancel);root.after(this.premovePanel);this.paintPremove();
    this.onVisibility=()=>{if(document.hidden){this.cancelPremove('Premove cancelled while the game was hidden.');this.selected='';this.paintSelection();}};document.addEventListener('visibilitychange',this.onVisibility);
+  }
+  coachCueIdentity(m=this.match){return JSON.stringify([m?.id,m?.revision,m?.positionVersion||0,m?.fen,m?.myColor,m?.activityId||'',m?.seatClassId||'',m?.white?.id,m?.black?.id]);}
+  coachCueAllowed(){const m=this.match;return this.alive&&!!m?.myColor&&['solo','computer'].includes(m.mode)&&m.status==='active'&&(m.mode==='solo'||m.turn===m.myColor)&&!this.options?.disabled&&!this.options?.reconnecting;}
+  setCoachCue(cue){
+   this.clearCoachCue();if(!this.coachCueAllowed()||!cue||!coords.includes(cue.from)||!coords.includes(cue.to)||cue.from===cue.to||![...this.moves].some(move=>move.startsWith(cue.from+cue.to)))return false;
+   if(!this.coachCueStatus){this.coachCueStatus=make('p','');this.coachCueStatus.className='chess-coach-cue-status';this.coachCueStatus.id='chess-coach-cue-'+(++coachCueId);this.coachCueStatus.setAttribute('role','status');this.root.after(this.coachCueStatus);}
+   this.coachCue={from:cue.from,to:cue.to,label:typeof cue.label==='string'?cue.label.slice(0,160):'Explore this move',identity:this.coachCueIdentity()};this.paintCoachCue();this.paintCinema();if(this.pending&&this.status)this.status.textContent='Review your idea — move not played.';return true;
+  }
+  clearCoachCue(){this.coachCue=null;this.coachCueArrow?.remove();this.coachCueArrow=null;for(const cell of this.cells.values()){cell.classList.remove('coach-cue-from','coach-cue-to');if(cell.getAttribute('aria-describedby')===this.coachCueStatus?.id)cell.removeAttribute('aria-describedby');}if(this.coachCueStatus){this.coachCueStatus.textContent='';this.coachCueStatus.hidden=true;}this.paintCinema();}
+  paintCoachCue(){
+   const cue=this.coachCue;if(!cue)return;if(!this.coachCueAllowed()||cue.identity!==this.coachCueIdentity()){this.clearCoachCue();return;}
+   this.cells.get(cue.from).classList.add('coach-cue-from');this.cells.get(cue.to).classList.add('coach-cue-to');for(const square of [cue.from,cue.to])this.cells.get(square).setAttribute('aria-describedby',this.coachCueStatus.id);
+   const message=cue.label+' · Start '+cue.from+' → destination '+cue.to+'.';if(this.coachCueStatus.textContent!==message)this.coachCueStatus.textContent=message;this.coachCueStatus.hidden=false;
+   const ns='http://www.w3.org/2000/svg';if(!this.coachCueArrow){this.coachCueArrow=document.createElementNS(ns,'svg');this.coachCueArrow.classList.add('chess-coach-cue-arrow');this.coachCueArrow.setAttribute('viewBox','0 0 800 800');this.coachCueArrow.setAttribute('aria-hidden','true');this.coachCueArrow.setAttribute('focusable','false');this.root.append(this.coachCueArrow);}
+   const point=square=>{const index=coords.indexOf(square),i=this.orientation()==='black'?63-index:index;return [(i%8)*100+50,Math.floor(i/8)*100+50];},[x1,y1]=point(cue.from),[x2,y2]=point(cue.to),angle=Math.atan2(y2-y1,x2-x1),endX=x2-Math.cos(angle)*16,endY=y2-Math.sin(angle)*16;
+   const line=document.createElementNS(ns,'line');for(const [key,value]of Object.entries({x1,y1,x2:endX,y2:endY}))line.setAttribute(key,String(value));const head=document.createElementNS(ns,'polygon'),backX=endX-Math.cos(angle)*25,backY=endY-Math.sin(angle)*25;head.setAttribute('points',[[endX,endY],[backX-Math.sin(angle)*13,backY+Math.cos(angle)*13],[backX+Math.sin(angle)*13,backY-Math.cos(angle)*13]].map(p=>p.join(',')).join(' '));this.coachCueArrow.replaceChildren(line,head);
   }
   orientation(){return this.view==='auto'?(this.match?.mode==='solo'?this.match.turn:this.match?.myColor||'white'):this.view;}
   flip(){this.view=this.orientation()==='white'?'black':'white';if(this.match)this.update(this.match,this.options);}
@@ -79,6 +95,7 @@
    this.match=match;this.options=options;if(this.clockSource!==match.clocks){this.clockSource=match.clocks;this.clockReceived=performance.now();}this.position=pieces(match.fen);this.moves=new Set(match.legalMoves||[]);
    this.canMove=!!match.myColor&&match.status==='active'&&(match.mode==='solo'||match.turn===match.myColor)&&!options.disabled&&!this.pending;
    this.canPremove=!!this.premoveIdentity(match)&&match.mode==='multiplayer'&&match.status==='active'&&match.turn!==match.myColor&&!options.disabled&&!options.reconnecting&&!this.pending&&!document.hidden;
+   if(this.coachCue&&(!this.coachCueAllowed()||this.coachCue.identity!==this.coachCueIdentity()))this.clearCoachCue();
    if(newGame)this.premoveMessage='';
    this.reconcilePremove();
    const orientation=this.orientation();this.root.dataset.orientation=orientation;
@@ -102,8 +119,8 @@
     cell.querySelector('.coordinate').textContent=(left?square[1]:'')+(bottom?square[0]:'');
    }
    this.paintSelection();this.player(this.topPlayer,orientation==='white'?'black':'white');this.player(this.bottomPlayer,orientation);
-   if(this.status){this.status.dataset.state=match.status==='finished'?match.reason:match.inCheck?'check':this.canMove?'your-turn':'waiting';const message=match.status==='finished'?resultText(match):this.pending?'Sending your move…':options.disabled?(options.reason||'Read-only view'):match.status==='waiting'?(match.myColor?'Finding your opponent…':'Waiting for a player · Select Join this game to participate.'):(this.canMove?'Your turn — ':match.myColor?'Opponent’s turn — ':'Watching — ')+(match.turn==='white'?'White':'Black')+(match.inCheck?' · CHECK!':'');if(this.status.textContent!==message)this.status.textContent=message;}
-   this.paintClocks();this.paintCinema();this.paintPremove();
+   if(this.status){this.status.dataset.state=match.status==='finished'?match.reason:match.inCheck?'check':this.canMove?'your-turn':'waiting';const message=match.status==='finished'?resultText(match):this.pending?(this.coachCue?'Review your idea — move not played.':'Sending your move…'):options.disabled?(options.reason||'Read-only view'):match.status==='waiting'?(match.myColor?'Finding your opponent…':'Waiting for a player · Select Join this game to participate.'):(this.canMove?'Your turn — ':match.myColor?'Opponent’s turn — ':'Watching — ')+(match.turn==='white'?'White':'Black')+(match.inCheck?' · CHECK!':'');if(this.status.textContent!==message)this.status.textContent=message;}
+   this.paintClocks();this.paintCoachCue();this.paintCinema();this.paintPremove();
    if(changed&&!newGame&&match.moves.length>previous.moves.length&&match.moves.length-previous.moves.length<=2){
     const old=pieces(previous.fen),capture=old.filter(p=>p!=='.').length>this.position.filter(p=>p!=='.').length;
     this.tone(capture);
@@ -126,7 +143,14 @@
   paintSelection(){
    const targets=new Set([...this.moves].filter(m=>m.startsWith(this.selected)&&this.selected).map(m=>m.slice(2,4)));
    for(const [square,cell] of this.cells){const queued=this.premove&&(square===this.premove.from||square===this.premove.to);cell.classList.toggle('premove-square',!!queued);cell.classList.toggle('selected',square===this.selected);cell.setAttribute('aria-pressed',String(square===this.selected));cell.setAttribute('aria-description',queued?'Queued premove; checked for legality when your turn arrives.':this.canMove&&targets.has(square)?'Legal destination for the selected piece.':'');cell.classList.toggle('legal-target',this.canMove&&targets.has(square));}
-   this.paintCinema();
+   this.paintCinema();this.emitCoachSelection();
+  }
+  emitCoachSelection(){
+   const match=this.match;if(!match?.myColor||!['solo','computer'].includes(match.mode)||match.status!=='active'){this.lastCoachSelection='';return;}
+   const square=this.canMove&&coords.includes(this.selected)?this.selected:'';if(square===(this.lastCoachSelection||''))return;this.lastCoachSelection=square;
+   const targets=square?[...new Set([...this.moves].filter(move=>move.startsWith(square)).map(move=>move.slice(2,4)))]:[];
+   const detail=Object.freeze({square:square||null,piece:square?this.position[coords.indexOf(square)]:null,targets:Object.freeze(targets)});
+   this.root.dispatchEvent(new CustomEvent('chess:selection',{detail}));
   }
   premoveIdentity(m){return m?.myColor&&m[m.myColor]?.id?JSON.stringify([m.id,m.myColor,m[m.myColor].id,m.activityId||'',m.seatClassId||'']):null;}
   paintPremove(){
@@ -234,10 +258,10 @@
   paintCinema(){
    if(!this.cinematicMode||!this.cinema||!this.match)return;
    const targets=this.canMove?[...new Set([...(this.moves||[])].filter(m=>this.selected&&m.startsWith(this.selected)).map(m=>m.slice(2,4)))]:[];
-   try{this.cinema.update(this.match,{orientation:this.orientation(),effects:this.effects&&!reduced(),animate:this.animatePresentation!==false,battleCamera:this.battleCamera,fast:this.fastAnimations,selected:this.selected,targets,selectionOnly:!!this.squareAction,disabled:!this.canMove&&!this.canPremove});}catch{this.cinemaFailed();}
+   try{this.cinema.update(this.match,{orientation:this.orientation(),effects:this.effects&&!reduced(),animate:this.animatePresentation!==false,battleCamera:this.battleCamera,fast:this.fastAnimations,selected:this.coachCue?.from||this.selected,targets:this.coachCue?[this.coachCue.to]:targets,selectionOnly:!!this.squareAction,disabled:!this.canMove&&!this.canPremove});}catch{this.cinemaFailed();}
   }
-  clear(){this.cancelPremove();this.premoveMessage='';this.premovePanel.hidden=true;this.epoch++;this.wantCinema=false;this.cinema?.destroy();this.cinema=null;this.cinemaHost?.remove();this.cinemaHost=null;this.cinematicMode=false;this.root.parentElement.classList.remove('cinematic-mode');this.cancelDrag();this.match=null;this.clockSource=null;this.selected='';this.focusSquare=null;this.root.replaceChildren();this.cells.clear();this.topPlayer?.replaceChildren();this.bottomPlayer?.replaceChildren();this.notice.textContent='';this.keyHelp.textContent='';this.onViewChange?.(false);}
-  destroy(){if(!this.alive)return;this.alive=false;this.listeners.abort();this.canMove=false;this.canPremove=false;this.clear();this.notice.remove();this.keyHelp.remove();this.premovePanel.remove();clearInterval(this.clockTimer);for(const timer of this.timers)clearTimeout(timer);this.timers.clear();window.removeEventListener('blur',this.onBlur);document.removeEventListener('visibilitychange',this.onVisibility);this.audio?.close().catch(()=>{});}
+  clear(){this.selected='';this.emitCoachSelection();this.clearCoachCue();this.cancelPremove();this.premoveMessage='';this.premovePanel.hidden=true;this.epoch++;this.wantCinema=false;this.cinema?.destroy();this.cinema=null;this.cinemaHost?.remove();this.cinemaHost=null;this.cinematicMode=false;this.root.parentElement.classList.remove('cinematic-mode');this.cancelDrag();this.match=null;this.clockSource=null;this.selected='';this.focusSquare=null;this.root.replaceChildren();this.cells.clear();this.topPlayer?.replaceChildren();this.bottomPlayer?.replaceChildren();this.notice.textContent='';this.keyHelp.textContent='';this.onViewChange?.(false);}
+  destroy(){if(!this.alive)return;this.alive=false;this.listeners.abort();this.canMove=false;this.canPremove=false;this.clear();this.notice.remove();this.keyHelp.remove();this.coachCueStatus?.remove();this.premovePanel.remove();clearInterval(this.clockTimer);for(const timer of this.timers)clearTimeout(timer);this.timers.clear();window.removeEventListener('blur',this.onBlur);document.removeEventListener('visibilitychange',this.onVisibility);this.audio?.close().catch(()=>{});}
 
  }
   // These preferences contain presentation only: never seats, names, matches or

@@ -23,6 +23,10 @@ self-reported names are not verified identity, and no LMS grades are reported.
 
 ## Play, resume and clocks
 
+Learn opens [guided play](CHESS-GUIDED-PLAY.md): start an untimed Beginner game,
+follow short prompts next to the board and review a proposed move before playing.
+Rules and practice exercises remain in the collapsed reference library.
+
 The shared board supports dragging, native touch, tap and keyboard play, with the
 player's color at the bottom. Solo follows the active color. Teacher controls
 resize, flip and focus the board. Last moves, check and game endings have distinct
