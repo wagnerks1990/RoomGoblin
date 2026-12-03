@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Add optional Securly console kiosk page monitoring with bounded browser recovery
+  and Monday–Friday 07:00–15:00 Eastern screen hours. Existing hosts require a
+  separate monitor installation and kiosk restart; physical acceptance is pending.
+
 - Select official Music Assistant stable, beta and release-candidate builds for
   manual deployment. Older builds require compatible cold snapshot restoration;
   every switch preserves the current image/data for rollback. Automatic updates

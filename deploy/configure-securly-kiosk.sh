@@ -21,7 +21,7 @@ load_config(){
 ensure_packages(){
   apt-get update
   DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    xorg xinit openbox unclutter x11-xserver-utils dbus-x11 openssh-server chromium-browser pciutils
+    xorg xinit openbox unclutter x11-xserver-utils dbus-x11 openssh-server chromium-browser pciutils python3 tzdata
   if [[ ! -x /snap/bin/chromium ]]; then
     command -v snap >/dev/null 2>&1 || fail 'Chromium Snap is unavailable and snap is not installed'
     snap install chromium
@@ -86,6 +86,11 @@ EOF_XWRAP
 }
 
 write_kiosk_files(){
+  local monitor_source
+  monitor_source="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/securly-kiosk-monitor.py"
+  [[ -f "$monitor_source" ]] || fail 'missing kiosk monitor beside installer'
+  install -d -m 0755 /usr/local/libexec
+  install -m 0755 "$monitor_source" /usr/local/libexec/roomgoblin-securly-kiosk-monitor.py
   local home
   home="$(getent passwd "$KIOSK_USER" | cut -d: -f6)"
   [[ -n "$home" ]] || fail "cannot resolve home for $KIOSK_USER"
@@ -108,32 +113,17 @@ EOF_XINIT
 #!/bin/bash
 xset s off
 xset s noblank
-xset -dpms
+xset +dpms
+xset dpms 0 0 0
 unclutter -idle 3 -root &
 sleep 3
 
-SECURLY_URL="$(cat /etc/roomgoblin/securly-kiosk-url)"
-CHROMIUM_LOG="$HOME/chromium-kiosk.log"
-RESTART_LOG="$HOME/chromium-restart.log"
-touch "$CHROMIUM_LOG" "$RESTART_LOG"
-
+# Monitor owns browser retries and the weekday screen schedule. No debug port.
+# Keep all descriptors detached from tty1 for Chromium Snap.
 while true; do
-    /snap/bin/chromium \
-        --kiosk \
-        --disable-gpu \
-        --no-first-run \
-        --no-default-browser-check \
-        --noerrdialogs \
-        --disable-session-crashed-bubble \
-        --disable-translate \
-        --disable-pinch \
-        --overscroll-history-navigation=0 \
-        --password-store=basic \
-        "$SECURLY_URL" \
-        </dev/null \
-        >>"$CHROMIUM_LOG" 2>&1
-    echo "$(date -Is) Chromium exited; restarting in 3 seconds" >>"$RESTART_LOG"
-    sleep 3
+    /usr/bin/python3 /usr/local/libexec/roomgoblin-securly-kiosk-monitor.py \
+        </dev/null >>"$HOME/chromium-restart.log" 2>&1
+    sleep 30
 done &
 EOF_AUTOSTART
 
@@ -182,7 +172,9 @@ echo '=== SECURLY KIOSK STATUS ==='
 systemctl status getty@tty1.service --no-pager -l || true
 echo '--- Xorg ---'; pgrep -a Xorg || true
 echo '--- Openbox ---'; pgrep -a openbox || true
-echo '--- Chromium ---'; pgrep -af '/snap/chromium/.*/chrome.*--kiosk' || true
+echo '--- Chromium process IDs (arguments private) ---'; pgrep -u kiosk -f '/snap/chromium/.*/chrome.*--kiosk' || true
+echo '--- Kiosk monitor ---'; pgrep -u kiosk -f roomgoblin-securly-kiosk-monitor.py || true
+echo 'Schedule: Monday-Friday 07:00-15:00 America/New_York; monitor sleep outside hours'
 echo '--- Display ---'
 if pgrep -x Xorg >/dev/null; then sudo -u kiosk env DISPLAY=:0 XAUTHORITY=/home/kiosk/.Xauthority xrandr --current 2>/dev/null | head -20 || true; fi
 echo '--- Securly window ---'
@@ -245,7 +237,18 @@ install_kiosk(){
 
 case "${1:-install}" in
   install) install_kiosk ;;
+  update-monitor)
+    require_root
+    id "$KIOSK_USER" >/dev/null 2>&1 || fail 'kiosk is not installed'
+    [[ -s "$URL_FILE" ]] || fail 'protected kiosk URL is missing'
+    command -v python3 >/dev/null || fail 'python3 is required'
+    python3 -c 'from zoneinfo import ZoneInfo; ZoneInfo("America/New_York")' || fail 'Python timezone data is required'
+    # Narrow update: preserve credentials, accounts, drivers and getty configuration.
+    write_kiosk_files
+    write_management_commands
+    log 'Monitor installed. Restart kiosk from SSH/tty2 to activate.'
+    ;;
   status) require_root; /usr/local/sbin/kiosk-status ;;
   start|stop|restart|logs) require_root; "/usr/local/sbin/kiosk-$1" ;;
-  *) fail "usage: $0 [install|status|start|stop|restart|logs]" ;;
+  *) fail "usage: $0 [install|update-monitor|status|start|stop|restart|logs]" ;;
 esac

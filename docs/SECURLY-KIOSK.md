@@ -201,3 +201,52 @@ RoomGoblin source updates must not overwrite:
 - the maintenance administrator account
 
 Repository scripts and documentation must never contain the production kiosk code.
+
+## Automatic recovery and screen schedule
+
+The repository monitor replaces the old exit-only browser loop. It runs as
+`kiosk`, uses anonymous Chromium debugging pipes (no listening debug port), and
+keeps the protected login URL out of process arguments and monitor messages.
+Every 30 seconds it checks the actual page's renderer responsiveness, completed
+loading and Chromium network-error state. Three failed checks after a 90-second
+startup grace stop only its own browser process group. Retries back off from
+15 seconds to at most five minutes; five healthy minutes reset the backoff.
+A healthy page is never periodically refreshed. Cookies and the Snap profile
+remain intact. Provider application errors that still render a normal page and
+whole Xorg/OS/display failures cannot be reliably diagnosed by this monitor.
+
+The screen schedule is **Monday–Friday, 07:00 inclusive to 15:00 exclusive,
+America/New_York**, including daylight-saving changes. Outside those hours the
+monitor stops Chromium and requests X11 DPMS monitor sleep, reasserting sleep
+every 30 seconds after accidental input. It wakes the screen and opens Securly
+at the next scheduled start. A boot outside hours starts the graphical session
+with the screen asleep. Schedule transitions are checked within 30 seconds
+normally, plus bounded in-progress browser/power checks. DPMS support and actual
+monitor power behavior require physical acceptance. This is monitor sleep, not
+an appliance shutdown or a command to other RoomGoblin receivers. No holiday
+calendar is implied. The monitor must remain running in the Openbox session.
+
+For an existing kiosk, avoid reinstalling packages or changing the GPU driver:
+
+```bash
+sudo bash deploy/configure-securly-kiosk.sh update-monitor
+# From SSH or tty2, after approving the brief kiosk interruption:
+sudo kiosk-restart
+```
+
+Install both the shell script and adjacent `securly-kiosk-monitor.py` from the
+same reviewed revision. `update-monitor` installs the monitor and session files
+without restarting the active kiosk; it preserves the protected URL, accounts,
+getty configuration and browser profile. Python 3 and timezone data must exist.
+RoomGoblin's normal source updater does not activate this optional host change.
+Before activation, back up `/usr/local/libexec/roomgoblin-securly-kiosk-monitor.py`
+if present, the kiosk `.bash_profile`, `.xinitrc`, `.config/openbox` files and
+`/usr/local/sbin/kiosk-*` helpers into a root-only local directory. Rollback restores
+those files and restarts only the kiosk from SSH/tty2. Never copy protected kiosk
+URLs into a source checkout or diagnostic output.
+
+Acceptance: verify the real page after boot, disconnect/reconnect networking,
+terminate Chromium, exercise an unresponsive renderer, and check screen sleep
+at 15:00/weekends and wake at 07:00. Confirm SSH/tty2 recovery and RoomGoblin
+services remain available. Automated fake-browser tests establish protocol and
+schedule behavior, not Chromium Snap or physical-monitor acceptance.
