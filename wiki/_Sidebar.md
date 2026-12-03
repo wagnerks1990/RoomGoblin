@@ -2,6 +2,8 @@
 
 - [Home](Home)
 - [Chess Arena and teaching](Chess-Arena)
+- [Mario Kart multiplayer](Mario-Kart-Multiplayer)
+- [Mario Kart leaderboard automations](Mario-Kart-Leaderboard-Automations)
 - [Brand and Compatibility](RoomGoblin-Brand-and-Compatibility)
 - [Operator Workspaces](GUI-Workspaces)
 - [Architecture](Architecture)

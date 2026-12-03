@@ -3,6 +3,10 @@ Teacher Piece Magic, opt-in idle draws and computer continuation: read [game lif
 Chess reliability and classroom-scale follow-up: see [implementation and acceptance](CHESS-REVIEW-IMPROVEMENTS.md). Preserve old SCORM heartbeats, per-participant admission, explicit no-result archival, bounded engine queuing, fresh name/permission projections and presentation-only preferences.
 
 For standalone Mario Kart 64, read [Mario Kart multiplayer](MARIO-KART-MULTIPLAYER.md).
+For TV automation, read [leaderboard display setup](MARIO-KART-LEADERBOARD-AUTOMATIONS.md).
+Use the existing Website action with the receiver's own origin; do not weaken
+frame policies or embed the student sharing URL across origins. Dwell does not
+restore previous content, and browser previews do not prove physical TV output.
 Preserve four-player VS limits, private assignment bearers, queues, gateway isolation
 and no grades/questions. Finishes are client reports; assets stay outside Git.
 The `/learn/mariokart` race desk also uses session-bound teacher play/watch tickets.

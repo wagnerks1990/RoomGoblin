@@ -2367,7 +2367,7 @@ async function saveAdminSite(){try{const body={school:cfgSchool.value.trim(),roo
 async function saveAdminHardware(){try{const v=JSON.parse(cfgHardware.value);await api('/api/v1/admin/hardware',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(v)});ADMINCFG.hardware=v;renderAdminIntegrationCards();cfgHardwareMsg.textContent='Hardware configuration validated and saved. Restart RoomGoblin if integration endpoints changed.'}catch(e){cfgHardwareMsg.textContent=e.message}}
 function syncAuthModalInert(){
  const open=document.body.classList.contains('auth-locked')||accountModal.style.display==='flex';
- document.querySelectorAll('.app,.rg-mobilebar,.rg-skip,.rg-service-menu').forEach(el=>{el.inert=open});
+ document.querySelectorAll('.app,.rg-mobilebar,.rg-skip').forEach(el=>{el.inert=open});
 }
 function showLogin(){
  window.dispatchEvent(new Event('roomgoblin:modalopen'));

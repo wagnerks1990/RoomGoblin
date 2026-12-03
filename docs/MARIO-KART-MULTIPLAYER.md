@@ -1,6 +1,9 @@
 # Mario Kart 64 classroom multiplayer
 
-Development implementation; production and Schoology acceptance remain pending.
+Multiplayer and the teacher race desk were deployed and verified on December 1,
+2026 at revision `18a819c909c70f6b1113dffd7d6153d6406accbd` (PRs #412 and #416).
+This is a dated verification record, not a claim about every appliance's current
+revision. Actual Schoology and separate-device classroom acceptance remain pending.
 The standalone game has no questions, CFU overlay, grade writes or completion
 reporting. Existing CFU packages are preserved. All game assets remain local in
 the SCO. RoomGoblin supplies private matchmaking, relay and reported standings.
@@ -54,6 +57,12 @@ racing stats only. It contains no participant IDs, private tokens, answers or gr
 Unpublish, event disable, assignment closure, owner revocation or disabled direct
 access removes the projection. No new tunnel routes or administrator Access changes
 are required; `/learn/mariokart` remains on the protected teacher origin.
+
+For on-demand, scheduled or rotating TV content, use the existing Website action
+with the board on the receiver's own RoomGoblin origin. The public sharing URL
+cannot be embedded across origins. Follow the [complete leaderboard automation
+guide](MARIO-KART-LEADERBOARD-AUTOMATIONS.md) for URL construction, silent settings,
+dwell/return behavior, priority rules, troubleshooting and verified limits.
 
 Focused portal regressions: `node --test test/learning-kart-portal.test.js` and
 `py -3.11 test/kart-portal-browser.py <built-source> <reports>`. Browser tests use
