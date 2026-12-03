@@ -79,7 +79,7 @@ function createStudentGateway({app,store,allowLoopbackHttp=false,isStopping=()=>
     const writeHead=res.writeHead;res.writeHead=function(status,message,headers){
       const supplied=typeof message==='object'?message:headers;
       if(supplied){if(Array.isArray(supplied)){for(let i=0;i<supplied.length;i+=2)this.setHeader(supplied[i],supplied[i+1]);}else for(const [key,value] of Object.entries(supplied))this.setHeader(key,value);}
-      publicHeaders(this,store);return typeof message==='string'?writeHead.call(this,status,message):writeHead.call(this,status);
+      publicHeaders(this,store);if(require('./learning-kart-public').route(req.method,req.url.split('?')[0]))require('./learning-kart-public').headers(this);return typeof message==='string'?writeHead.call(this,status,message):writeHead.call(this,status);
     };
     app(req,res);
   });

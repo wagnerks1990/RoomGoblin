@@ -6,11 +6,12 @@
 </head><body><main>
 <header class="race-header"><div><p class="eyebrow">ROOMGOBLIN · CLASSROOM GRAND PRIX</p><h1>Mario Kart <span>64</span></h1><p id="title" class="event-title">Classroom Grand Prix</p><p id="course">Race standings</p></div><span class="cup" aria-hidden="true">★</span></header>
 <p id="status" role="status">Connecting to the race desk…</p>
+<section id="event-picker" class="panel" hidden><div class="panel-heading"><h2>Choose a race board</h2></div><form id="choose-board" style="padding:20px;display:flex;gap:16px;flex-wrap:wrap"><label>Published event <select id="race-event" required></select></label><label>View <select id="race-view"><option value="standings">Leaderboard, players &amp; stats</option><option value="live">Leaderboard + live game</option></select></label><button id="open-board" type="submit">Open board</button></form></section>
 <section id="totals" class="totals" aria-label="Race statistics"></section>
 <div class="race-layout">
 <section id="live-panel" class="panel live-panel" hidden><div class="panel-heading"><h2>On the track</h2><span class="badge">LIVE GAME</span></div><p id="live-status" role="status">Waiting for the next race.</p><iframe id="live-game" title="Live Mario Kart race" allow="fullscreen" hidden></iframe></section>
 <section class="panel standings"><div class="panel-heading"><h2>Grand Prix standings</h2><span class="badge">WINS · FINISHES · BEST TIME</span></div><div id="podium" class="podium"></div><div id="board" class="table-scroll"></div></section>
 </div>
 <section class="panel drivers-panel"><div class="panel-heading"><h2>Starting grid</h2><span id="heat-status" class="badge">WAITING</span></div><div id="drivers" class="drivers"></div></section>
-<footer>RoomGoblin · Client-reported racing results · No grades · Names are unverified race aliases</footer>
+<footer><a href="/mariokart">All published race boards</a> · RoomGoblin · Client-reported racing results · No grades · Names are unverified race aliases</footer>
 </main></body></html>

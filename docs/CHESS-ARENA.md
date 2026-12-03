@@ -224,3 +224,15 @@ or classroom GPU acceptance. Re-export ZIPs after deployment for new assets; new
 ZIPs require the matching backend. Keep incomplete enhancements in a draft PR.
 Deploy through the reviewed main updater with image checks, mandatory backup and
 rollback. Additive schema changes preserve unrelated learning, media and room data.
+
+## Quick leaderboard display (development)
+
+`/chess/leaderboard` remains the native read-only standings page with reduced
+names and no viewer login. It does not expose full names, grades, teacher controls
+or student-gateway access. In the Chess Control Center, **Send leaderboard to
+displays** opens the shared receiver picker. Select one or more enabled displays
+and Send. Protected command dispatch and existing announcement/reservation rules
+remain authoritative. Modern receivers load the board on their own origin;
+no public hostname or pasted URL is required. Saved schedules are preserved, and
+offline displays retain the selection for reconnect. Use existing Room controls
+to resume scheduled content. No chess rules, histories or result policies change.

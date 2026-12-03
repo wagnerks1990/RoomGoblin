@@ -3,7 +3,7 @@ const crypto=require('node:crypto');
 const fail=(status,message)=>{throw Object.assign(Error(message),{status});};
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');
 class KartPortal{
- constructor(kart){this.kart=kart;this.learning=kart.learning;this.db=kart.db;this.tickets=new Map();this.watchers=new Set();this.bench=new Map();this.poses=new Map();}
+ constructor(kart){this.kart=kart;this.learning=kart.learning;this.db=kart.db;this.tickets=new Map();this.watchers=new Set();this.bench=new Map();this.poses=new Map();this.publicItems=new Map();this.publicSequence=0;}
  credential(user,id,role){
   if(!this.kart.available())fail(423,'Racing temporarily unavailable.');
   if(!['play','watch'].includes(role)||!this.learning.teacherCapability(user))fail(403,'Teacher access required.');
@@ -41,8 +41,8 @@ class KartPortal{
  watchAccess(user,id,e){const a=this.learning.activity(user,id,true);if(!e.enabled||!a.open||a.close_at&&this.kart.clock()>=Date.parse(a.close_at)||this.learning.portal.command(id).paused)fail(409,'Racing is closed or paused.');}
  watchMessage(w,m){const user=this.teacher(w.activityId,w.token,'watch');if(!this.kart.available()||!user||m.t!=='ping')fail(403,'Watch connections are read only.');this.watchAccess(user,w.activityId,this.kart.event(user,w.activityId,w.room.event.id,true));w.last=this.kart.clock();this.kart.send(w.ws,{t:'pong'});}
  pose(r,seat,p){const poses=this.poses.get(r.id)||new Map();poses.set(seat,{...p});this.poses.set(r.id,poses);}
- broadcast(r,m){for(const w of this.watchers)if(w.room===r)this.kart.send(w.ws,m);}
- ended(r,status){this.broadcast(r,{t:'ended',status});for(const w of this.watchers)if(w.room===r)w.ws.close(1000,'Heat ended');this.poses.delete(r.id);}
+ broadcast(r,m){if(m.t==='data'&&m.msg?.t==='item'){const items=this.publicItems.get(r.id)||[];items.push({sequence:++this.publicSequence,from:m.from,msg:{...m.msg}});if(items.length>32)items.shift();this.publicItems.set(r.id,items);}for(const w of this.watchers)if(w.room===r)this.kart.send(w.ws,m);}
+ ended(r,status){this.broadcast(r,{t:'ended',status});for(const w of this.watchers)if(w.room===r)w.ws.close(1000,'Heat ended');this.poses.delete(r.id);this.publicItems.delete(r.id);}
  departBench(m){if(!m.benched)return false;const id=m.benched;this.bench.set(id,(this.bench.get(id)||[]).filter(x=>x!==m));m.benched=null;return true;}
  hasPlayer(id){return [...this.bench.values()].some(rows=>rows.some(m=>m.userId===id));}
  queueEdit(user,id,eventId,input){
@@ -74,12 +74,38 @@ class KartPortal{
   FROM ranked GROUP BY user_id ORDER BY wins DESC,finishes DESC,bestMs LIMIT 100`).all(eventId);}
  published(id){return this.learning.store.getPreference('learning.kart.public.'+id,false)===true;}
  publish(user,id,eventId,enabled){this.kart.event(user,id,eventId,true);if(typeof enabled!=='boolean')fail(400,'Choose whether to publish this event.');this.learning.store.setPreference('learning.kart.public.'+eventId,enabled);this.learning.event(user,id,'kart.board.publish',eventId,{enabled});}
- publicBoard(id){const e=this.db.prepare('SELECT * FROM learning_kart_events WHERE id=? AND enabled=1').get(id);if(!e||!this.published(id)||!this.learning.direct.available(e.activity_id))fail(404,'Leaderboard is not published.');const a=this.db.prepare('SELECT open,close_at FROM learning_activities WHERE id=?').get(e.activity_id);if(!a?.open||a.close_at&&this.kart.clock()>=Date.parse(a.close_at))fail(404,'Leaderboard is not published.');const r=this.kart.rooms.get(id),project=m=>({alias:m.alias||m.firstName,character:m.char,seat:m.room===r?m.seat:null});return {event:{title:e.title,course:e.course,cc:e.cc},results:this.kart.board(id),stats:this.stats(id),live:{status:r?.status||'waiting',players:r?[...r.members.values()].filter(m=>m.ws.readyState===1).map(project):[],queued:(this.kart.queues.get(id)||[]).filter(m=>m.ws.readyState===1).length,available:(this.bench.get(id)||[]).filter(m=>m.ws.readyState===1).length},clientReported:true};}
+ publicEvent(id){
+  if(typeof id!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(id))fail(404,'Race board not found.');
+  const e=this.db.prepare('SELECT * FROM learning_kart_events WHERE id=? AND enabled=1').get(id);
+  if(!this.kart.available())fail(423,'Racing temporarily unavailable.');
+  if(!this.learning.store.authEnabled()||!e||!this.published(id)||!this.learning.direct.available(e.activity_id))fail(404,'Race board is not published.');
+  const a=this.db.prepare('SELECT open,close_at FROM learning_activities WHERE id=?').get(e.activity_id);
+  if(!a?.open||a.close_at&&this.kart.clock()>=Date.parse(a.close_at))fail(404,'Race board is not published.');
+  return e;
+ }
+ publicCatalog(){
+  if(!this.kart.available())fail(423,'Racing temporarily unavailable.');
+  const rows=this.db.prepare("SELECT e.id FROM learning_kart_events e JOIN system_preferences p ON p.key='learning.kart.public.'||e.id AND p.value_json='true' WHERE e.enabled=1 ORDER BY e.rowid DESC LIMIT 100").all();
+  const events=[];
+  for(const row of rows){try{const e=this.publicEvent(row.id);events.push({id:e.id,title:e.title,course:e.course,cc:e.cc});}catch(error){if(error.status!==404)throw error;}}
+  return events;
+ }
+ publicBoard(id){
+  const e=this.publicEvent(id),r=this.kart.rooms.get(id),paused=this.learning.portal.command(e.activity_id).paused;
+  const project=m=>({alias:m.alias||m.firstName,character:m.char,seat:m.seat});
+  return {event:{title:e.title,course:e.course,cc:e.cc,seats:e.seats},results:this.kart.board(id),stats:this.stats(id),live:{status:paused?'paused':r?.status||'waiting',heatId:r?.id||null,players:r?[...r.members.values()].filter(m=>m.ws.readyState===1).map(project):[],queued:(this.kart.queues.get(id)||[]).filter(m=>m.ws.readyState===1).length,available:(this.bench.get(id)||[]).filter(m=>m.ws.readyState===1).length},clientReported:true};
+ }
+ publicSnapshot(id){
+  const e=this.publicEvent(id),r=this.kart.rooms.get(id);
+  if(this.learning.portal.command(e.activity_id).paused)fail(409,'Racing is paused.');
+  return {event:{title:e.title,course:e.course,cc:e.cc,seats:e.seats},heat:r?.status==='racing'?{id:r.id,players:this.kart.players(r),poses:[...(this.poses.get(r.id)||[])].map(([from,msg])=>({from,msg})),items:this.publicItems.get(r.id)||[]}:null};
+ }
+
  monitor(user,id){
   const a=this.kart.activity(user,id,true),project=m=>({entryId:m.connectionId,alias:m.alias||m.firstName,character:m.char,connected:m.ws.readyState===1,seat:m.seat||null});
   return {activity:{id:a.id,title:a.title},boardOrigin:this.learning.platform.settings().publicOrigin||null,events:this.kart.list(user,id,true).map(e=>{const r=this.kart.rooms.get(e.id);return {...e,published:this.published(e.id),stats:this.stats(e.id),startedAt:r?.started||null,players:r?[...r.members.values()].map(project):[],queue:(this.kart.queues.get(e.id)||[]).map(project),available:(this.bench.get(e.id)||[]).map(project),watchers:[...this.watchers].filter(w=>w.room===r).length};})};
  }
  tick(){if(!this.kart.available())return;for(const w of this.watchers){try{const user=this.teacher(w.activityId,w.token,'watch');if(!user||this.kart.clock()-w.last>15000)throw Error();this.watchAccess(user,w.activityId,this.kart.event(user,w.activityId,w.room.event.id,true));}catch{w.ws.close(1008,'Watch connection expired');}}for(const rows of this.bench.values())for(const m of [...rows]){if(m.disconnected){this.departBench(m);continue;}try{this.kart.authorize(m.activityId,m.token);if(this.kart.clock()-m.last>15000)throw Error();}catch{m.ws.close(1008,'Player connection expired');}}for(const [key,t] of this.tickets)if(t.expires<=this.kart.clock())this.tickets.delete(key);}
- close(){this.tickets.clear();this.watchers.clear();this.bench.clear();this.poses.clear();}
+ close(){this.tickets.clear();this.watchers.clear();this.bench.clear();this.poses.clear();this.publicItems.clear();}
 }
 module.exports={KartPortal};

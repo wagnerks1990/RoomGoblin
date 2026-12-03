@@ -5,6 +5,12 @@
 
 ## Unreleased
 
+- Add a shared Send to displays picker for chess and Mario Kart leaderboards,
+  using receiver-local board URLs and normal protected command dispatch.
+  Publish Mario Kart standings and real race spectators without viewer login at
+  `/mariokart`, retain old links, and support receiver iframe sandboxes with a
+  bounded read-only live projection and event-scoped reviewed game assets.
+
 - Theme Mario Kart standings as a Grand Prix board with podiums, connected drivers,
   queue counts and racing stats. Add a teacher-only standings/live-game view that
   follows heats without joining a seat. Exclude active heats from recorded race

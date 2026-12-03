@@ -1,3 +1,5 @@
+import '/shared/leaderboard-display.js';
+import '/shared/leaderboard-send.js';
 import {node,table,field,choices} from '/learn/ui.mjs';
 const $=id=>document.getElementById(id);let activities=[],current='',busy=false,events=[];
 const say=s=>$('status').textContent=s;
@@ -22,9 +24,10 @@ function render(data){
   for(const [action,label]of [['start','Start connected drivers'],['end','End heat'],['disable','Disable event']])toolbar.append(button(label,async()=>{await api(base()+'/events/'+e.id+'/'+action,'POST',{});await refresh();}));card.append(toolbar);
   const grid=node('div',undefined,'race-grid'),race=node('section');race.append(node('h3','Current grid'),table(e.players,[['Driver',m=>m.alias],['Seat',m=>m.seat],['Character',m=>m.character]]));grid.append(race,queue(e));card.append(grid);
   card.append(node('h3','Player stats'),table(e.stats,[['Driver',s=>s.alias],['Races',s=>s.races],['Finishes',s=>s.finishes],['Wins',s=>s.wins],['Podiums',s=>s.podiums],['DNF',s=>s.dnf],['Best',s=>s.bestMs===null?'—':(s.bestMs/1000).toFixed(3)+'s']]));
+  const owner=current;toolbar.append(button('Send board to displays',()=>RoomGoblinLeaderboardSend.open({title:e.title,board:{kind:'mariokart',event:e.id,view:'live'},notice:say,beforeSend:async()=>{const latest=await api('/teacher/activities/'+owner+'/kart/monitor');const event=latest.events.find(x=>x.id===e.id);if(!event?.enabled)throw Error('Race event is unavailable.');if(!event.published)await api('/teacher/activities/'+owner+'/kart/events/'+e.id+'/leaderboard','PUT',{enabled:true});}})));
   const publication=node('div',undefined,'toolbar');publication.append(button(e.published?'Unpublish leaderboard':'Publish read-only leaderboard',async()=>{await api(base()+'/events/'+e.id+'/leaderboard','PUT',{enabled:!e.published});await refresh();}));
-  for(const [view,label]of [['standings','Leaderboard, players & stats'],['live','Leaderboard + live game']]){const link=node('a',label,'button');link.href='/learn/mariokart/board?'+new URLSearchParams({activity:current,event:e.id,view});link.target='_blank';link.rel='noopener';publication.append(link);}
-  if(e.published){const a=node('a','Open leaderboard URL');a.href=new URL('/mariokart/leaderboard?'+new URLSearchParams({event:e.id}),data.boardOrigin||location.origin).href;a.target='_blank';a.rel='noopener';publication.append(a,button('Copy leaderboard URL',()=>navigator.clipboard.writeText(new URL(a.href,location.href).href).then(()=>say('Leaderboard URL copied.'))));}card.append(publication);host.append(card);
+  for(const [view,label]of [['standings','Leaderboard, players & stats'],['live','Leaderboard + live game']]){const link=node('a',label,'button');link.href=new URL('/mariokart?'+new URLSearchParams({event:e.id,...(view==='live'?{view:'live'}:{})}),data.boardOrigin||location.origin).href;link.target='_blank';link.rel='noopener';publication.append(link);}
+  if(e.published){const a=node('a','Open leaderboard URL');a.href=new URL('/mariokart?'+new URLSearchParams({event:e.id}),data.boardOrigin||location.origin).href;a.target='_blank';a.rel='noopener';publication.append(a,button('Copy leaderboard URL',()=>navigator.clipboard.writeText(new URL(a.href,location.href).href).then(()=>say('Leaderboard URL copied.'))));}card.append(publication);host.append(card);
  }
  if(!events.length)host.append(node('p','No events yet. Students can create the default four-player event automatically, or create one below.'));
 }

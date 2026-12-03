@@ -59,8 +59,11 @@ try:
   results.append({'test':'Published themed board shows reduced players, queue counts and responsive stats without a game socket','passed':True})
   desk.get_by_role('button',name='Close viewer',exact=True).click()
   combined=context.new_page();combined.goto(info['teacherUrl']+'/learn/mariokart/board?'+ 'activity='+info['activityId']+'&event='+info['eventId']+'&view=live')
-  combined.wait_for_function("document.querySelector('#live-game').contentWindow.document.querySelector('#game')?.contentWindow.__game?.karts.length===2",timeout=90000)
-  combined.frames[-1].wait_for_function('__game.karts.every(k=>k.remote && !k.isPlayer)',timeout=30000)
+  for _ in range(450):
+   if combined.evaluate("() => document.querySelector('#live-game').contentWindow.__game?.karts.length===2"):break
+   combined.wait_for_timeout(200)
+  else:raise AssertionError('Public live game did not initialize')
+  assert combined.frames[-1].evaluate('() => __game.karts.every(k=>k.remote && !k.isPlayer)')
   frame_element=combined.locator('#live-game').element_handle()
   combined.wait_for_timeout(5500)
   assert combined.locator('#live-game').element_handle().evaluate('(el, original)=>el===original',frame_element)
@@ -72,7 +75,8 @@ try:
   with desk.expect_popup() as popup:
    desk.get_by_role('link',name='Join this event & play',exact=True).click()
   play=popup.value
-  play.wait_for_function("document.querySelector('#kart-board').innerText.includes('Queued')",timeout=90000)
+  play.locator('#kart-board').wait_for(timeout=30000)
+  play.wait_for_function("document.querySelector('#kart-board')?.innerText.includes('Queued')",timeout=90000)
   desk.get_by_text('Next heat · 2 waiting',exact=True).wait_for(timeout=30000)
   assert desk.get_by_text('Teacher Ms.',exact=False).count()>0
   results.append({'test':'Teacher joins the same FIFO queue through the portal play window','passed':True})

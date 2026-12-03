@@ -25,8 +25,10 @@ test('race portal and private assets require teacher login; student gateway expo
  for(const path of ['/learn/mariokart/board','/mariokart/leaderboard/game/index.html','/mariokart/leaderboard/board.css/extra','/mariokart/leaderboard/%62oard.css'])assert.equal(allowedPath('GET',path),false);
  assert.equal(allowedPath('POST','/mariokart/leaderboard/board.css'),false);
  const board='/learn/mariokart/board?activity='+f.id+'&event='+f.event+'&view=live';
- assert.equal((await fetch(f.base+board,{redirect:'manual'})).status,302);
- assert.equal((await f.rawRequest(f.admin,board)).status,200);
+ assert.equal((await fetch(f.base+board,{redirect:'manual'})).status,404);
+ await f.call('/events/'+f.event+'/leaderboard','PUT',{enabled:true});
+ const anonymous=await fetch(f.base+board,{redirect:'manual'});assert.equal(anonymous.status,302);assert.equal(anonymous.headers.get('location'),'/mariokart?event='+f.event+'&view=live');
+ assert.equal((await f.rawRequest(null,board)).status,200);
  const other=f.learning.portal.createAssignment(f.admin,f.classId,{title:'Other game',points:50});
  assert.equal((await f.rawRequest(f.admin,board.replace(f.id,other))).status,404);
  const config=await f.rawRequest(f.admin,'/learn/mariokart/play/kart-config.js?activity='+f.id);assert.equal(config.status,200);assert(config.body.toString().includes('"teacher":true'));assert(!config.body.toString().includes('enrollmentKey'));
@@ -108,4 +110,45 @@ test('paused assignments deny new spectators and close existing watchers',async 
  const response=await f.rawRequest(f.admin,'/api/v1/learning/teacher/activities/'+f.id+'/command','PUT',{paused:true,stage:1,hint:'',version:0});assert.equal(response.status,200);
  const rejected=await f.connect(token,'watch');await f.wait(rejected,'error');
  f.learning.kart.portal.tick();await closed;assert.equal(watcher.readyState,WebSocket.CLOSED);
+});
+
+test('anonymous live samples contain only reduced race data and revoke immediately',async t=>{
+ const f=await setup(t),players=await f.grid(),url='/api/v1/mariokart/leaderboard/'+f.event+'/live';
+ assert.equal((await f.rawRequest(null,url)).status,404);
+ await f.call('/events/'+f.event+'/leaderboard','PUT',{enabled:true});
+ players[0].send(JSON.stringify({t:'data',msg:{t:'p',s:42,d:0,psi:0,v:1,y:0,c:0,f:-1}}));await f.wait(players[1],'data',m=>m.msg.t==='p');
+ players[0].send(JSON.stringify({t:'data',msg:{t:'item',item:'banana',s:42,d:0}}));await f.wait(players[1],'data',m=>m.msg.t==='item');
+ const sample=await f.rawRequest(null,url);assert.equal(sample.status,200);assert.equal(sample.body.heat.players.length,2);assert.equal(sample.body.heat.poses[0].msg.s,42);assert.equal(sample.body.heat.items.length,1);
+ assert(!/PRIVATE-SURNAME|activity_id|userId|user_id|token|grade|answers|entryId/.test(JSON.stringify(sample.body)));
+ assert.equal(f.learning.kart.portal.watchers.size,0);assert.equal(f.learning.kart.rooms.get(f.event).members.size,2);
+ assert.equal(sample.headers.get('access-control-allow-origin'),'*');assert(!sample.headers.has('access-control-allow-credentials'));
+ await f.call('/events/'+f.event+'/leaderboard','PUT',{enabled:false});assert.equal((await f.rawRequest(null,url)).status,404);
+});
+
+test('public game assets and standalone renderer stay event-scoped and outside teacher surfaces',async t=>{
+ const f=await setup(t),fs=require('node:fs'),path=require('node:path');
+ const root=path.join(f.store.dataDir,'learning-kart','mk64js-v0.0.17-rg1','game');fs.mkdirSync(path.join(root,'assets'),{recursive:true});
+ fs.writeFileSync(path.join(root,'index.html'),'<html><head></head><body>Reviewed game</body></html>');
+ fs.writeFileSync(path.join(root,'assets/index-test.js'),'parent.RoomGoblinKart.open();');
+ const asset='/mariokart/leaderboard/'+f.event+'/game/assets/index-test.js',watch='/mariokart/leaderboard/watch?event='+f.event;
+ assert.equal((await f.rawRequest(null,asset)).status,404);assert.equal((await f.rawRequest(null,watch)).status,404);
+ await f.call('/events/'+f.event+'/leaderboard','PUT',{enabled:true});
+ const response=await f.rawRequest(null,asset);assert.equal(response.status,200);assert.equal(response.body.toString(),'window.RoomGoblinKart.open();');
+ assert.equal((await f.rawRequest(null,watch)).status,200);
+ assert.equal(allowedPath('GET',asset),true);assert.equal(allowedPath('POST',asset),false);
+ for(const suffix of ['../secret.json','.env','assets/private.pem','assets/../../index.html','assets/%2e%2e/index.html'])assert.equal(allowedPath('GET','/mariokart/leaderboard/'+f.event+'/game/'+suffix),false);
+ assert.equal(allowedPath('GET','/mariokart/leaderboard/watch.js'),true);assert.equal(allowedPath('GET','/api/v1/mariokart/leaderboard/'+f.event+'/live'),true);
+ assert.equal(allowedPath('GET','/learn/mariokart/watch'),false);assert.equal(allowedPath('GET','/learn/mariokart/game/index.html'),false);
+ f.learning.settings(f.admin,f.id,{open:false});assert.equal((await f.rawRequest(null,asset)).status,404);
+});
+
+test('public Mario Kart entry page lists only published, enabled events with current owner access',async t=>{
+ const f=await setup(t),url='/api/v1/mariokart/events';
+ assert.equal((await f.rawRequest(null,'/mariokart')).status,200);
+ assert.equal(allowedPath('GET','/mariokart'),true);assert.equal(allowedPath('GET',url),true);
+ assert.deepEqual((await f.rawRequest(null,url)).body.events,[]);
+ await f.call('/events/'+f.event+'/leaderboard','PUT',{enabled:true});
+ const published=(await f.rawRequest(null,url)).body.events;assert.equal(published.length,1);assert.equal(published[0].id,f.event);
+ assert.deepEqual(Object.keys(published[0]).sort(),['cc','course','id','title']);
+ f.learning.settings(f.admin,f.id,{open:false});assert.deepEqual((await f.rawRequest(null,url)).body.events,[]);
 });

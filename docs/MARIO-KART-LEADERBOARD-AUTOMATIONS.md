@@ -10,49 +10,39 @@ rotation; it does not configure or dispatch a physical receiver.
 1. Sign in to `/learn/mariokart` with the normal teacher account.
 2. Select the owned class/game connection and intended race event.
 3. Choose **Publish read-only leaderboard**. Its URL contains
-   `/mariokart/leaderboard?event=<event UUID>`; retain that event UUID.
+   `/mariokart?event=<event UUID>`; retain that event UUID.
 4. Keep the event enabled, assignment open and direct connection enabled. Unpublish,
    disable, closure or owner revocation makes the board unavailable.
 
 The board updates every five seconds and shows reduced aliases and client-reported
 racing statistics. No teacher login, participant bearer, enrollment key, grades or
-answers belong in the Website action. Teacher controls and live race watching stay
-in the protected race desk; this display is a read-only leaderboard.
+answers belong in the Website action. Teacher controls stay in the protected race desk; published standings and live
+graphics are read-only views.
 
-The development Grand Prix refresh adds podium cards, connected starting-grid
-aliases, queue/available counts and finish/DNF statistics to this same public URL.
-The separate **Leaderboard + live game** link in the teacher race desk requires
-teacher authentication. Do not use that protected link in an anonymous receiver
-automation or insert teacher credentials into a Website action. Existing published
-board URLs remain compatible; the themed version requires deployment of the source
-changes described in [multiplayer documentation](MARIO-KART-MULTIPLAYER.md).
+The current development board entry is `/mariokart`; existing
+`/mariokart/leaderboard?event=...` links remain compatible. Both standings and
+`&view=live` are public read-only projections of explicitly published events.
+Live viewers do not need a teacher login or any credentials in the Website field.
 
-## Use the receiver's RoomGoblin origin
+## Send a board immediately
 
-The automation URL must use the **same scheme, host and port as the TV receiver's
-RoomGoblin page**. An origin is that three-part address, without `/display/` or its
-query string. Append the leaderboard path and the published event UUID.
+In the Mario Kart race desk, choose **Send board to displays**, select the view
+and desired receivers, then Send. The Chess Control Center has the matching
+**Send leaderboard to displays** action. These actions use the existing protected
+command dispatcher and resolve the board on each receiver's own RoomGoblin origin.
+They preserve announcement priority, dedicated-display reservations and saved
+schedules. They do not power on or reroute displays. Offline receivers receive the
+saved selection when they reconnect. Use normal Room controls to resume schedules.
 
-For example, if the receiver opens
-`http://roomgoblin.example:3000/display/?id=DISPLAY_ID`, use:
+## Saved Website actions
 
-```text
-http://roomgoblin.example:3000/mariokart/leaderboard?event=00000000-0000-4000-8000-000000000001
-```
-
-This hostname, display ID and event UUID are placeholders. Replace them with the
-receiver's actual RoomGoblin origin and the UUID of your published event. Two
-hostnames pointing at the same appliance are still different browser origins;
-HTTP/HTTPS and port differences also matter. Use a complete HTTP(S) address in the
-Website field; a bare relative leaderboard path is not accepted by command URL
-validation.
-
-The public student sharing URL is intended for opening separately. Its frame
-policy prevents embedding it in a receiver on another origin. The native board
-permits same-origin framing, which the RoomGoblin receiver uses. Do not remove
-frame protections, disable authentication, expose teacher pages on the student
-gateway or add a proxy to work around an address mismatch. **Direct local display
-access** does not rewrite a cross-origin sharing URL into a local one.
+For an existing manually authored Website action, keep the receiver's exact
+scheme, host and port and append `/mariokart?event=<published UUID>` or add
+`&view=live`. Same-origin URLs retain local availability without Cloudflare.
+The published Mario Kart pages/data/assets are deliberately embeddable read-only
+content; teacher pages, API authority and frame protections remain separate.
+Do not insert teacher or learner credentials into a Website action. These source
+changes require deployment before the new viewing/send behavior is available.
 
 ## Configure the Website action
 
@@ -145,8 +135,8 @@ revision `18a819c909c70f6b1113dffd7d6153d6406accbd`:
 There were zero browser errors and no mutating requests, WebSocket registration
 or physical commands. These checks establish browser/route compatibility, not
 physical-TV output, schedule execution or classroom performance. Actual Schoology
-launch/resume remains unverified. This documentation adds no production automation
-and changes no receiver, game result, authentication policy or timetable.
+launch/resume remains unverified. Those historical checks changed no production automation, receiver, game result
+or timetable. The development changes described above still require deployment.
 
 See [multiplayer setup and security](MARIO-KART-MULTIPLAYER.md) and
 [display media and audio](AUTOMATION-DISPLAY-MEDIA.md).
