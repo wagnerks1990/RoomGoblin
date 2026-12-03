@@ -250,3 +250,28 @@ terminate Chromium, exercise an unresponsive renderer, and check screen sleep
 at 15:00/weekends and wake at 07:00. Confirm SSH/tty2 recovery and RoomGoblin
 services remain available. Automated fake-browser tests establish protocol and
 schedule behavior, not Chromium Snap or physical-monitor acceptance.
+
+### Live acceptance on 2026-12-03
+
+The operator authorized the narrow host kiosk update over the saved SSH connection.
+The live host used an embedded startup URL; it was migrated entirely on-host into
+the protected URL file without exposing its value. A root-only configuration
+snapshot and executable rollback helper were retained on the host. Application
+source, containers, databases and networking were not deployed or restarted.
+
+Verified after kiosk activation:
+
+- Real Chromium Snap accepted the private CDP pipes and loaded a responsive
+  Securly page; the X11 window title matched Securly.
+- A deliberate SIGSTOP of only the owned kiosk browser process group triggered
+  the monitor's failed-check recovery. The monitor replaced that group, reopened
+  Securly and confirmed a responsive page without manual intervention.
+- X11 DPMS reported Monitor Off and Monitor On during a brief sleep/wake test.
+  This is driver-reported state, not a person's physical observation.
+- RoomGoblin HTTP health remained 200 and SSH remained active during validation.
+- The restricted kiosk account remained password-locked and outside sudo.
+
+The weekday policy and DST boundaries passed automated tests. Actual 15:00/07:00
+transitions, weekend operation, cold boot and a real network outage/reconnection
+were not exercised live. Do not disconnect appliance networking to simulate a
+kiosk fault, since that can interrupt unrelated RoomGoblin services.
