@@ -1,7 +1,9 @@
 # RoomGoblin Wiki
 
 [Mario Kart 64 multiplayer](Mario-Kart-Multiplayer) — automatic private four-player
-heats and queues; standalone ungraded SCORM build, pending deployment acceptance.
+heats, queues and teacher controls; deployed verification is recorded separately
+from pending Schoology/classroom acceptance. See [leaderboard automations](Mario-Kart-Leaderboard-Automations)
+for on-demand, scheduled and rotating TV standings.
 
 **RoomGoblin — Classroom & Lab Management Hub** is a centralized classroom and lab management platform for displays, AV routing, lighting, media, live announcements, Background Music, schedules, lab infrastructure, managed displays, and appliance integration management.
 
