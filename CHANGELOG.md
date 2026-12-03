@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Teach during chess play with a guided-game entry, concise prompts beside the
+  board, progressive explanations and explicit visual move cues. Keep references
+  collapsed and retain server authorization, saved games and participation rules.
+
 - Theme Mario Kart standings as a Grand Prix board with podiums, connected drivers,
   queue counts and racing stats. Add a teacher-only standings/live-game view that
   follows heats without joining a seat. Exclude active heats from recorded race

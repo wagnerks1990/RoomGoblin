@@ -1,5 +1,10 @@
 # Chess teaching and practice assistance
 
+The current Learn entry uses [guided play](CHESS-GUIDED-PLAY.md): a real beginner
+game with a compact coach beside the board, proposed-move cues and progressively
+revealed explanations. The reference curriculum below remains available in the
+collapsed rules and practice library; it is not shown as a required reading wall.
+
 This document is the teaching design for the separate chess teaching branch. It does not change the reviewed chess interaction release or establish that every item below has shipped. Existing access, grading, board and game rules remain in [Chess Arena](CHESS-ARENA.md) and [the rules audit](CHESS-RULES.md).
 
 The implemented companion currently has six piece guides, five stages (basics, safety, tactics, strategy and endgames), fourteen independent questions with explanations, and requested practice-position examples. Question progress is kept in memory and is not a verified grade. The longer progression below guides future instruction and development; it is not a shipped ten-level certification.
