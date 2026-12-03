@@ -259,6 +259,8 @@ class MusicUpdates:
         if not isinstance(server_id, str) or not 1 <= len(server_id) <= 200:
             raise RuntimeError("Music Assistant did not report a server identity")
         version = current["image"].split(":", 1)[1].split("@", 1)[0]
+        if info.get("server_version") != version or info.get("status") not in (None, "running"):
+            raise RuntimeError("The running server does not match its deployment version")
         available = version_key(latest["version"]) > version_key(version)
         builds = releases()
         if not any(row["version"] == latest["version"] for row in builds):
@@ -436,8 +438,10 @@ class MusicUpdates:
             previous = identity["image"].split(":", 1)[1].split("@", 1)[0]
             if not identity["running"] or job["version"] == previous:
                 raise RuntimeError("Select a different build for a running deployment")
-            if job.get("serverId") and public_json("http://127.0.0.1:8095/info").get("server_id") != job["serverId"]:
-                raise RuntimeError("Music Assistant server identity changed")
+            if job.get("serverId"):
+                info = public_json("http://127.0.0.1:8095/info")
+                if info.get("server_id") != job["serverId"] or info.get("server_version") != previous or info.get("status") not in (None, "running"):
+                    raise RuntimeError("Music Assistant server identity or version changed")
             restore_point = None
             if version_key(job["version"]) < version_key(previous):
                 restore_id = job.get("restorePoint", "")

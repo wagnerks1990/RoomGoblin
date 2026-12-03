@@ -129,7 +129,7 @@ class HostMusicUpdatesTests(unittest.TestCase):
         self.manager.healthy = healthy
         job = self.job()
         job.update(serverId="fixture", restorePoint=restore)
-        with patch.object(module, "release", return_value={"version": "2.10.9"}), patch.object(module, "public_json", return_value={"server_id": "fixture"}):
+        with patch.object(module, "release", return_value={"version": "2.10.9"}), patch.object(module, "public_json", return_value={"server_id": "fixture", "server_version": "2.11.0b7"}):
             self.manager.execute(job, SimpleNamespace(close=lambda: None))
 
     def test_downgrade_uses_older_snapshot_and_retains_current_beta_backup(self):
@@ -199,13 +199,21 @@ class HostMusicUpdatesTests(unittest.TestCase):
         self.beta_with_stable_snapshot()
         stable = {"version": "2.10.9", "channel": "stable", "url": "official"}
         beta = {"version": "2.11.0b14", "channel": "beta", "url": "official"}
-        with patch.object(module, "release", return_value=stable), patch.object(module, "releases", return_value=[dict(stable), beta]), patch.object(module, "public_json", return_value={"server_id": "fixture"}):
+        with patch.object(module, "release", return_value=stable), patch.object(module, "releases", return_value=[dict(stable), beta]), patch.object(module, "public_json", return_value={"server_id": "fixture", "server_version": "2.11.0b7"}):
             catalog = self.manager.check_now()
         self.assertFalse(catalog["available"])
         self.assertEqual(catalog["currentVersion"], "2.11.0b7")
         self.assertTrue(catalog["builds"][0]["requiresRestore"])
         self.assertEqual(catalog["builds"][0]["restorePoints"], ["100"])
         self.assertFalse(catalog["builds"][1]["requiresRestore"])
+
+    def test_mismatched_running_version_cannot_be_labelled_as_a_restore_point(self):
+        job = self.job()
+        job["serverId"] = "fixture"
+        with patch.object(module, "release", return_value={"version": "2.10.9"}), patch.object(module, "public_json", return_value={"server_id": "fixture", "server_version": "2.11.0b7"}):
+            self.manager.execute(job, SimpleNamespace(close=lambda: None))
+        self.assertEqual(self.manager.read()["stage"], "failed")
+        self.assertFalse(any(command[:2] == ["docker", "stop"] for command in self.commands))
 
     def test_interrupted_selected_data_swap_restores_current_beta_on_restart(self):
         self.beta_with_stable_snapshot()
