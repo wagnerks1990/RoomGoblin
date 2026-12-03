@@ -1,5 +1,25 @@
 # Operator workspaces
 
+
+## Shared service menu
+
+The controller, teacher workspace, Chess Control Center, Mario Kart race desk,
+standalone display/lab tools and Managed Displays share a top **RoomGoblin services**
+menu. It opens on desktop and starts collapsed on phones. Escape closes it and
+returns focus to its heading. Embedded lab/display frames keep their sessions and
+omit the duplicate menu.
+
+Links use this appliance's origin: `/controller/`, `/learn`, `/learn/chess`,
+`/learn/mariokart`, `/learn/chess-public`, `/controller/display.html`,
+`/controller/veyon.html`, `/controller/lab.html` and `/managed-displays/`.
+Teacher, lab, display and administrator shortcuts follow the current account's
+permissions; every destination retains server authorization. Public chess still
+requires explicit administrator enablement. Configured AI chat and Images & media
+addresses come from the existing teacher tool settings, without guessed service
+hostnames. Invalid URLs are omitted. Optional link discovery failures never block
+the workspace. No menu is added to SCORM, public play or physical receivers, and
+student gateway allowlists remain unchanged.
+
 ## Classroom progress
 
 The authenticated [Mario Kart race desk](MARIO-KART-MULTIPLAYER.md) at
