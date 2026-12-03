@@ -46,7 +46,7 @@ const planningStudio=require("./planning-studio");
 const displayAudio=require("./display-audio");
 const displayMedia=require("./display-media");
 const timerEffects=require("../public/shared/timer-effects");
-const {PlaybackRecovery,mediaSelection,sleepDeadline}=require("./background-music");
+const {PlaybackRecovery,mediaSelection,checkRadioSource,sleepDeadline}=require("./background-music");
 const {musicAssistantTokenConfigured,closeMusicAssistantReadiness}=require("./music-assistant-readiness");
 const {stopMediaPlane}=require("./media-plane-process");
 const planningWeather=require("./planning-weather").createWeatherCache();
@@ -6989,7 +6989,7 @@ function musicAssistantApiClose(reason="reset"){
 }
 function musicAssistantApiHandleMessage(raw,socket=maApiSocket){if(!socket||socket!==maApiSocket)return;let msg;try{msg=JSON.parse(Buffer.isBuffer(raw)?raw.toString("utf8"):String(raw))}catch{return}
   if(msg&&msg.server_id&&msg.schema_version!==undefined&&!msg.message_id){maApiServerInfo=msg;return}
-  const mid=msg?.message_id;if(mid&&maApiPending.has(mid)){const p=maApiPending.get(mid);if(p.socket!==socket)return;if(msg.partial){if(Array.isArray(msg.result))p.parts.push(...msg.result);else if(msg.result!==undefined)p.parts.push(msg.result);return}clearTimeout(p.timer);maApiPending.delete(mid);if(msg.error_code!==undefined||msg.error){const detail=msg.details||msg.error?.message||msg.error||`Music Assistant API error ${msg.error_code}`;p.reject(new Error(String(detail)));return}let result=msg.result;if(p.parts.length){if(Array.isArray(result))result=[...p.parts,...result];else if(result!==undefined)result=[...p.parts,result];else result=p.parts}p.resolve(result);return}
+  const mid=msg?.message_id;if(mid&&maApiPending.has(mid)){const p=maApiPending.get(mid);if(p.socket!==socket)return;if(msg.partial){if(Array.isArray(msg.result))p.parts.push(...msg.result);else if(msg.result!==undefined)p.parts.push(msg.result);return}clearTimeout(p.timer);maApiPending.delete(mid);if(msg.error_code!==undefined||msg.error){const detail=msg.details||msg.error?.message||msg.error||`Music Assistant API error ${msg.error_code}`;const error=new Error(String(detail));error.upstreamRejected=true;if(Number.isInteger(msg.error_code))error.upstreamCode=msg.error_code;p.reject(error);return}let result=msg.result;if(p.parts.length){if(Array.isArray(result))result=[...p.parts,...result];else if(result!==undefined)result=[...p.parts,result];else result=p.parts}p.resolve(result);return}
   // Events are intentionally not returned to callers. The status endpoint refreshes player
   // inventory through this same persistent socket, while the socket stays alive between calls.
 }
@@ -7085,7 +7085,7 @@ async function musicAssistantHttpCommand(command,args={}){
   }catch(error){error.mayHaveExecuted=true;throw error}
   if(!r.ok||j?.error||j?.error_code!==undefined){
     const error=Error(j?.error?.message||j?.error||j?.details||`Music Assistant HTTP ${r.status}`);
-    if(!j?.error&&j?.error_code===undefined)error.mayHaveExecuted=true;
+    if(!j?.error&&j?.error_code===undefined)error.mayHaveExecuted=true;else{error.upstreamRejected=true;if(Number.isInteger(j?.error_code))error.upstreamCode=j.error_code}
     throw error;
   }
   // The upstream HTTP API returns the command result directly, including null
@@ -7097,11 +7097,12 @@ async function musicAssistantCommand(command,args={}){
   const generation=maApiGeneration;
   try{return await musicAssistantApiRawCommand(command,args)}catch(wsErr){
     diagnosticError(wsErr,{component:"music-assistant",operation:"websocket-api",command});
+    // Explicit API rejections are authoritative, regardless of transport.
     // An unanswered command may still be running upstream. Replaying a mutation
     // through HTTP can duplicate playback/queue changes and increase provider load.
-    if(generation!==maApiGeneration||wsErr.connectionRetired)throw wsErr;
-    if(wsErr.mayHaveExecuted&&!new Set(["players/all","player_queues/all","player_queues/get","player_queues/get_active_queue","player_queues/items","music/search"]).has(command))throw wsErr;
-    try{return await musicAssistantHttpCommand(command,args)}catch(httpErr){const error=new Error(`Music Assistant command failed over WebSocket (${wsErr.message}) and HTTP (${httpErr.message})`);if(httpErr.mayHaveExecuted)error.mayHaveExecuted=true;throw error}
+    if(generation!==maApiGeneration||wsErr.connectionRetired||wsErr.upstreamRejected)throw wsErr;
+    if(wsErr.mayHaveExecuted&&!new Set(["players/all","player_queues/all","player_queues/get","player_queues/get_active_queue","player_queues/items","music/search","music/item_by_uri"]).has(command))throw wsErr;
+    try{return await musicAssistantHttpCommand(command,args)}catch(httpErr){if(httpErr.upstreamRejected)throw httpErr;const error=new Error(`Music Assistant command failed over WebSocket (${wsErr.message}) and HTTP (${httpErr.message})`);if(httpErr.mayHaveExecuted)error.mayHaveExecuted=true;throw error}
   }
 }
 
@@ -7299,14 +7300,15 @@ async function backgroundMusicStart({favoriteId=null,playerId=null,uri=null,name
   if(backgroundMusicStartBusy)throw Error("A music change is already in progress");
   if(backgroundMusicPriorityBlocked())throw Error("Music is paused for priority audio; resume the room schedule after the priority content ends");
   backgroundMusicStartBusy=true;
-  const generation=++backgroundMusicRuntime.sessionGeneration;
-  const current=()=>{if(generation!==backgroundMusicRuntime.sessionGeneration||backgroundMusicPriorityBlocked())throw Error("Music playback changed while this request was starting")};
+  const generation=++backgroundMusicRuntime.sessionGeneration,connectionGeneration=maApiGeneration;
+  const current=()=>{if(generation!==backgroundMusicRuntime.sessionGeneration||connectionGeneration!==maApiGeneration||backgroundMusicPriorityBlocked())throw Error("Music playback changed while this request was starting")};
   try{
     const cfg=backgroundMusicSchedule(),pid=String(playerId||cfg.playerId||"").trim(),fav=uri?null:backgroundMusicFavoriteById(favoriteId||cfg.favoriteId);
     const source=mediaSelection(uri?{uri,name,mediaType}:{uri:fav?.uri,name:fav?.name,mediaType:fav?.mediaType||(/:\/\/radio\//.test(fav?.uri||"")?"radio":"unknown")});
     if(!pid)throw Error("Select a Background Music player first");
     const actual=await backgroundMusicActualPlayerState({playerId:pid},true);current();
     if(!actual?.found||actual.available===false)throw Error("The selected music player is unavailable; no playback command was sent");
+    await checkRadioSource(source,musicAssistantCommand);current();
     const prior=backgroundMusicRuntime.activePlayerId;
     if(prior&&prior!==pid){await musicAssistantCommand("players/cmd/stop",{player_id:prior});current()}
     // Recovery retains the listener's volume/mute; only explicit starts apply defaults.
@@ -7322,7 +7324,7 @@ async function backgroundMusicStart({favoriteId=null,playerId=null,uri=null,name
     }
     backgroundMusicRuntime.playing=false;backgroundMusicRuntime.paused=false;backgroundMusicRuntime.pausedForPriority=false;backgroundMusicRuntime.manualStopped=false;backgroundMusicRuntime.lastAction=`start:${reason}`;backgroundMusicRuntime.lastActionAt=new Date().toISOString();backgroundMusicRuntime.lastError=null;backgroundMusicPlayerProbe.at=0;
     return {playerId:pid,favorite:fav,media:source,pending:true};
-  }catch(error){if(generation===backgroundMusicRuntime.sessionGeneration){if(!backgroundMusicRecovery.awaitingUntil)backgroundMusicRecovery.requested();backgroundMusicRecovery.failed(error.mayHaveExecuted===true)}throw error}finally{backgroundMusicStartBusy=false}
+  }catch(error){if(generation===backgroundMusicRuntime.sessionGeneration&&connectionGeneration===maApiGeneration){backgroundMusicRuntime.lastError=error.message;if(!backgroundMusicRecovery.awaitingUntil)backgroundMusicRecovery.requested();backgroundMusicRecovery.failed(error.mayHaveExecuted===true)}throw error}finally{backgroundMusicStartBusy=false}
 }
 
 async function backgroundMusicReconcilePriority({force=false}={}){

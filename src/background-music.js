@@ -67,7 +67,21 @@ function mediaSelection(input){
   const inferred=uri.match(/:\/\/(track|radio|album|playlist|artist)\//)?.[1]||"unknown";
   return {uri,name:String(input.name||"Selected music").slice(0,200),mediaType:["track","radio","album","playlist","artist"].includes(input.mediaType)?input.mediaType:inferred};
 }
+async function checkRadioSource(source,command){
+  // Provider stations can disappear while their physical player remains online.
+  // Resolve before stopping another output, changing volume or replacing a queue.
+  if(!/^[a-z][a-z0-9+.-]*:\/\/radio\//i.test(source.uri))return;
+  try{
+    const item=await command("music/item_by_uri",{uri:source.uri});
+    if(!item||item.available===false)throw Object.assign(Error("Station unavailable"),{upstreamCode:2});
+  }catch(error){
+    if(!error.upstreamRejected&&error.upstreamCode!==2)throw error;
+    if(![1,2,6].includes(error.upstreamCode))throw error;
+    // Do not echo upstream provider details: they may contain private URLs.
+    throw Object.assign(Error("The selected station or its music provider is unavailable. Check the provider status and sign-in in Music Assistant. Automatic recovery will check again when enabled."),{status:409,sourceUnavailable:true,upstreamCode:error.upstreamCode});
+  }
+}
 function sleepDeadline(minutes,now=Date.now()){
   const n=Number(minutes);if(!Number.isInteger(n)||n<0||n>240)throw Error("Sleep timer must be 0–240 whole minutes");return n?now+n*60000:null;
 }
-module.exports={PlaybackRecovery,mediaSelection,sleepDeadline};
+module.exports={PlaybackRecovery,mediaSelection,checkRadioSource,sleepDeadline};

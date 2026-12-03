@@ -144,6 +144,21 @@ release reconciliation retains that hold for independent hallway targets too.
 
 ## Recovery model
 
+Provider radio stations are resolved through Music Assistant's read-only
+`music/item_by_uri` API before a start/reload can stop another output, set volume
+or replace a queue. A missing/unavailable station or provider produces guidance
+to check Music Assistant's provider status and sign-in. Scheduled recovery retains
+its bounded backoff and checks the original station again; it does not substitute
+a similarly named result, change provider credentials or restart a healthy server.
+HTTP(S) streams and non-radio media retain their existing playback path.
+
+Explicit Music Assistant API rejections are authoritative. RoomGoblin retains
+their error codes and does not repeat them over HTTP, even for reads. HTTP
+compatibility remains available for transport failures on read-only requests and
+for writes that were never sent. A lost mutation response still requires player
+observation before another attempt. Stop, priority audio and connection changes
+during station resolution prevent subsequent playback mutations.
+
 An accepted play command is **starting**, not proof of playback. The Hub observes
 Music Assistant's player state and timestamped playback position. A missing or
 unavailable player is marked waiting and receives no volume/play mutations.

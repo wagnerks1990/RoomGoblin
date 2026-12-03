@@ -40,6 +40,19 @@ interruption restores the previous image with its matching data, retaining the
 migrated data separately for investigation. It never downgrades a migrated
 database in place. Host Agent startup serves health before recovery. An unresolved
 rollback keeps host mutations locked and reports `rollback-required`.
+
+An `/info` response with the selected version is insufficient while the server
+explicitly reports `starting` or `stopping`. Verification waits for `running`
+within the existing deadline before checking databases or accepting the update.
+Older servers that omit the status field retain their version/image check.
+Caught update failures retain their original phase and a fixed safe explanation
+alongside the terminal rollback result. Database busy/locked errors, integrity
+verification, filesystem permissions, storage exhaustion, host command failure
+and readiness timeout remain distinct. Never publish raw subprocess output,
+provider exceptions, credentials or file paths as the failure explanation.
+Historical generic rollback records cannot reconstruct their discarded exception;
+preserve the cold snapshot and failed-data logs for read-only investigation.
+
 Snapshot completion and deployment mutation claims are persisted separately from
 error status. Interrupted copies never replace live data, even if restarting the
 original service also fails and recovery must continue after a host restart.
@@ -124,6 +137,42 @@ It never starts an intentionally stopped service. The root-owned restart ledger
 limits recovery to one attempt per 30 minutes and three per day across Hub/host
 restarts. Provider login errors with a healthy service require provider repair;
 restarting the service is not a substitute for authentication.
+
+Provider authentication and catalog parsing are separate checks. A SiriusXM
+`Successfully authenticated` log followed by `XMChannel.from_dict` raising
+`KeyError: 'images'` identifies the older client's channel-artwork parsing path,
+not rejected credentials. Preserve the provider record and retained startup log;
+repeated password entry or container-update attempts do not establish a repair.
+A provider exception alone does not establish why an appliance update rolled
+back: inspect the updater's own recorded failure phase/reason separately.
+
+If a station fails with “media item could not be found” or “nothing to play,”
+check the Music Assistant container log under Infrastructure & recovery → Logs.
+“Skipping … provider is not available” together with authentication/login failures
+identifies an unavailable provider, even when the server and speaker are online.
+Restore that provider's sign-in through Music Assistant and confirm its catalog
+and playback. Do not rotate RoomGoblin's API token for a separate provider login
+failure. RoomGoblin's station preflight and bounded recovery can wait for a
+provider to return, but cannot repair rejected subscription credentials or promise
+uninterrupted upstream service. Covering such an outage requires an explicitly
+chosen independent source; RoomGoblin does not silently change the music.
+
+### SiriusXM compatibility check (2026-12-03)
+
+Both the official [2.10.8 provider manifest](https://github.com/music-assistant/server/blob/2.10.8/music_assistant/providers/siriusxm/manifest.json)
+and [2.10.15 manifest](https://github.com/music-assistant/server/blob/2.10.15/music_assistant/providers/siriusxm/manifest.json)
+pin `sxm==0.2.8`. Updating between these releases does not replace the SiriusXM
+authentication client. Upstream [PR #5603](https://github.com/music-assistant/server/pull/5603)
+replaces it with `aiosxm` and the web player's newer API. The
+[2.10.15 release notes](https://github.com/music-assistant/server/releases/tag/2.10.15)
+announce stable 2.11 for December 16; do not present a future/beta release as an
+already validated production fix. An upstream login error alone does not prove
+incorrect credentials. First verify direct SiriusXM streaming with the same
+account, check the configured region and consult the
+[provider's login notes](https://www.music-assistant.io/music-providers/siriusxm/).
+Successful browser playback with failed plugin login warrants investigation of
+the legacy client, session/cache and server network path. Any server upgrade or
+cache change remains an explicit production operation with backup and rollback.
 
 Validation must distinguish isolated regression tests, deployed identity checks,
 device reconnection/version reports, and physical audible playback.

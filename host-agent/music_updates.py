@@ -22,6 +22,30 @@ ROOTS = (Path("/opt/music-assistant"), Path("/opt/services/music-assistant"))
 TERMINAL = {"succeeded", "rolled-back", "failed"}
 
 
+def failure_reason(error):
+    """Project fixed explanations only; exception/Docker text may contain secrets."""
+    if isinstance(error, sqlite3.Error):
+        code = getattr(error, "sqlite_errorcode", 0) or 0
+        if code & 255 in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            return "A database was busy or locked during verification."
+        return "Database verification could not complete."
+    if isinstance(error, PermissionError):
+        return "A required file operation was denied."
+    if isinstance(error, OSError) and error.errno == 28:
+        return "Storage ran out of space during the update."
+    # Only messages authored by this worker are safe to retain. Never forward
+    # arbitrary subprocess, filesystem, provider or network exception details.
+    known = {
+        "Music Assistant host operation failed": "A Docker or host command failed.",
+        "Music Assistant did not become healthy at the selected image and version": "The selected image and version did not reach running status before the deadline.",
+        "Music Assistant database integrity check failed": "Database integrity verification failed.",
+        "Insufficient space for the cold snapshot and rollback": "There was insufficient space for the snapshot and rollback.",
+        "Selected stable release changed": "The selected stable release changed during preflight.",
+        "Music Assistant deployment changed during preflight": "The deployment changed during preflight.",
+    }
+    return known.get(str(error), "The update operation failed; inspect the host and retained startup logs.")
+
+
 def atomic_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     temporary = path.with_suffix(".tmp")
@@ -95,7 +119,7 @@ class MusicUpdates:
     def status(self):
         job = self.read()
         return {"ok": True, "running": bool(job and job.get("stage") not in TERMINAL),
-                "job": {k: job[k] for k in ("id", "stage", "version", "previousVersion", "startedAt", "updatedAt", "error") if k in job}}
+                "job": {k: job[k] for k in ("id", "stage", "version", "previousVersion", "startedAt", "updatedAt", "error", "failureStage", "failureReason") if k in job}}
 
     def recover(self, body):
         if body != {"confirm": "RECOVER_MUSIC_ASSISTANT"}:
@@ -286,7 +310,11 @@ class MusicUpdates:
             try:
                 item = json.loads(self.run(["docker", "inspect", "music-assistant-server"], 10))[0]
                 info = public_json("http://127.0.0.1:8095/info")
-                if item["State"]["Running"] and item["Image"] == image_id and info.get("server_version") == version:
+                # /info serves the version while providers/controllers are still
+                # starting. Do not verify databases or accept an upgrade yet.
+                # Older supported servers omit status; retain that compatibility.
+                ready = info.get("status") in (None, "running")
+                if item["State"]["Running"] and item["Image"] == image_id and info.get("server_version") == version and ready:
                     return
             except Exception:
                 pass
@@ -337,12 +365,15 @@ class MusicUpdates:
             self.healthy(job["version"], job["newImageId"])
             self.check_databases(data)
             self.save(job, "succeeded")
-        except Exception:
+        except Exception as error:
+            # Retain the cause separately from rollback's terminal stage. Fixed
+            # safe text survives rollback/restart without publishing raw logs.
+            job.update(failureStage=job["stage"], failureReason=failure_reason(error))
             try:
                 self.rollback(job)
             except Exception:
                 blocked = True
-                self.save(job, "rollback-required", error="Automatic rollback could not finish. The cold snapshot is retained; administrator recovery is required.")
+                self.save(job, "rollback-required", error="Automatic rollback could not finish. The cold snapshot is retained; administrator recovery is required. " + job["failureReason"])
         finally:
             if blocked:
                 self.blocked_lock = handle
@@ -352,7 +383,7 @@ class MusicUpdates:
     def rollback(self, job):
         stage = job["stage"]
         if stage == "preparing" and not job.get("stopClaimed"):
-            self.save(job, "failed", error="Update preflight failed; the running deployment was preserved.")
+            self.save(job, "failed", error="Update preflight failed; the running deployment was preserved. " + job.get("failureReason", ""))
             return
         # Error stages cannot establish snapshot completeness. These durable
         # claims survive rollback-required and repeated Host Agent restarts.
@@ -383,7 +414,10 @@ class MusicUpdates:
             self.write_compose(Path(job["compose"]), (backup / "compose").read_text())
             self.run(self.compose(job) + ["up", "-d", "--no-deps", "--force-recreate", job["service"]], 120)
         self.healthy(job["previousVersion"], job["imageId"])
-        self.save(job, "rolled-back", error="Update failed or was interrupted. The previous image and its matching data were restored.")
+        detail = ""
+        if job.get("failureStage") and job.get("failureReason"):
+            detail = " Failure during " + job["failureStage"] + ": " + job["failureReason"]
+        self.save(job, "rolled-back", error="Update failed or was interrupted. The previous image and its matching data were restored." + detail)
 
     def startup_recover(self):
         job = self.read()
