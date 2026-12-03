@@ -91,6 +91,57 @@ class HostMusicUpdatesTests(unittest.TestCase):
         self.assertEqual(json.loads((self.data / "queue.json").read_text()), ["preserved-item"])
         self.assertTrue((self.deployment / "data.roomgoblin-failed-123/new-schema.json").exists())
 
+    def test_health_waits_for_running_status_after_version_is_visible(self):
+        states = ["starting", "starting", "running"]
+        def info(_):
+            return {"server_version": "2.10.8", "status": states.pop(0)}
+        with patch.object(module, "public_json", side_effect=info) as reads, patch.object(module.time, "sleep") as sleep:
+            self.manager.healthy("2.10.8", "sha256:old")
+        self.assertEqual(reads.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+
+    def test_stopping_or_wrong_image_and_version_never_pass_readiness(self):
+        for status, version, image in [("stopping", "2.10.8", "sha256:old"), ("running", "2.10.9", "sha256:old"), ("running", "2.10.8", "sha256:other")]:
+            with self.subTest(status=status, version=version, image=image):
+                with patch.object(module, "public_json", return_value={"server_version": version, "status": status}), patch.object(module.time, "monotonic", side_effect=[0, 0, 121]), patch.object(module.time, "sleep"):
+                    with self.assertRaisesRegex(RuntimeError, "did not become healthy"):
+                        self.manager.healthy("2.10.8", image)
+
+    def test_legacy_info_without_status_keeps_image_and_version_compatibility(self):
+        with patch.object(module, "public_json", return_value={"server_version": "2.10.8"}):
+            self.manager.healthy("2.10.8", "sha256:old")
+
+    def test_rollback_retains_safe_database_failure_phase_and_reason(self):
+        error = sqlite3.OperationalError("private file or credential details")
+        error.sqlite_errorcode = sqlite3.SQLITE_BUSY
+        def healthy(version, _):
+            if version == "2.10.9":
+                raise error
+        self.execute(healthy)
+        job = self.manager.status()["job"]
+        self.assertEqual(job["stage"], "rolled-back")
+        self.assertEqual(job["failureStage"], "verifying")
+        self.assertEqual(job["failureReason"], "A database was busy or locked during verification.")
+        self.assertIn("Failure during verifying", job["error"])
+        self.assertNotIn("private", json.dumps(job))
+        restarted = module.MusicUpdates(self.core, self.manager.root)
+        self.assertEqual(restarted.status()["job"], job)
+
+    def test_unknown_failure_text_is_never_published(self):
+        self.execute(lambda *_: (_ for _ in ()).throw(RuntimeError("secret upstream output")))
+        public = self.manager.status()["job"]
+        self.assertNotIn("secret", json.dumps(public))
+        self.assertIn("failureReason", public)
+        self.assertEqual(public["stage"], "rollback-required")
+
+    def test_database_failure_reason_distinguishes_integrity_from_busy(self):
+        self.assertEqual(module.failure_reason(sqlite3.DatabaseError("private detail")), "Database verification could not complete.")
+        error = sqlite3.OperationalError("private detail")
+        error.sqlite_errorcode = sqlite3.SQLITE_LOCKED
+        self.assertEqual(module.failure_reason(error), "A database was busy or locked during verification.")
+        self.assertEqual(module.failure_reason(PermissionError("private path")), "A required file operation was denied.")
+        self.assertEqual(module.failure_reason(OSError(28, "private path")), "Storage ran out of space during the update.")
+
     def test_integrity_probe_releases_sqlite_locks_before_service_start(self):
         data = self.root / "wal-probe"
         data.mkdir()

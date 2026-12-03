@@ -40,6 +40,19 @@ interruption restores the previous image with its matching data, retaining the
 migrated data separately for investigation. It never downgrades a migrated
 database in place. Host Agent startup serves health before recovery. An unresolved
 rollback keeps host mutations locked and reports `rollback-required`.
+
+An `/info` response with the selected version is insufficient while the server
+explicitly reports `starting` or `stopping`. Verification waits for `running`
+within the existing deadline before checking databases or accepting the update.
+Older servers that omit the status field retain their version/image check.
+Caught update failures retain their original phase and a fixed safe explanation
+alongside the terminal rollback result. Database busy/locked errors, integrity
+verification, filesystem permissions, storage exhaustion, host command failure
+and readiness timeout remain distinct. Never publish raw subprocess output,
+provider exceptions, credentials or file paths as the failure explanation.
+Historical generic rollback records cannot reconstruct their discarded exception;
+preserve the cold snapshot and failed-data logs for read-only investigation.
+
 Snapshot completion and deployment mutation claims are persisted separately from
 error status. Interrupted copies never replace live data, even if restarting the
 original service also fails and recovery must continue after a host restart.
@@ -124,6 +137,14 @@ It never starts an intentionally stopped service. The root-owned restart ledger
 limits recovery to one attempt per 30 minutes and three per day across Hub/host
 restarts. Provider login errors with a healthy service require provider repair;
 restarting the service is not a substitute for authentication.
+
+Provider authentication and catalog parsing are separate checks. A SiriusXM
+`Successfully authenticated` log followed by `XMChannel.from_dict` raising
+`KeyError: 'images'` identifies the older client's channel-artwork parsing path,
+not rejected credentials. Preserve the provider record and retained startup log;
+repeated password entry or container-update attempts do not establish a repair.
+A provider exception alone does not establish why an appliance update rolled
+back: inspect the updater's own recorded failure phase/reason separately.
 
 Validation must distinguish isolated regression tests, deployed identity checks,
 device reconnection/version reports, and physical audible playback.

@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Wait for Music Assistant's running state during update verification and retain
+  safe failure phase/reason details after rollback instead of losing the cause.
+
 - Patch fast-xml-parser to 5.12.1 for GHSA-7cfw-w2rf-f3jc and bound the
   malformed-attribute regression check while preserving LTI XML validation.
 
