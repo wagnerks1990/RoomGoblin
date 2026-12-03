@@ -61,6 +61,7 @@
     filterNavigation();
   }
   window.addEventListener('roomgoblin:authchange',syncAuthorization);
+  window.addEventListener('roomgoblin:serviceschange',filterNavigation);
   document.querySelectorAll('[data-workspace-link]').forEach(link=>link.addEventListener('click',()=>{
     const page=document.getElementById(link.dataset.workspaceLink);
     if(page?.dataset.authorized==='true'&&typeof showPage==='function'){showPage(page.id);main?.focus()}

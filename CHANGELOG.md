@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Integrate teaching/game links into the controller sidebar and give standalone
+  operator pages matching grouped navigation, search and a mobile drawer. Remove
+  the separate services strip while preserving permissions and embedded sessions.
+
 - Wait for Music Assistant's running state during update verification and retain
   safe failure phase/reason details after rollback instead of losing the cause.
 
