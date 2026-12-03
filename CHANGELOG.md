@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Integrate teaching/game links into the controller sidebar and give standalone
+  operator pages matching grouped navigation, search and a mobile drawer. Remove
+  the separate services strip while preserving permissions and embedded sessions.
+
 - Select official Music Assistant stable, beta and release-candidate builds for
   manual deployment. Older builds require compatible cold snapshot restoration;
   every switch preserves the current image/data for rollback. Automatic updates

@@ -30,7 +30,8 @@
  }
  function remember(){if(!me)return;try{sessionStorage.setItem('roomgoblin.teacher.'+me.user.learnerKey,JSON.stringify({classId:current?.classId||'',follow:$('follow-current').checked}));}catch{}}
  function remembered(){try{return JSON.parse(sessionStorage.getItem('roomgoblin.teacher.'+me.user.learnerKey))||{};}catch{return {};}}
- function showTools(tools){for(const [id,key]of [['ai-chat','aiChatUrl'],['media-studio','mediaStudioUrl']]){const link=$(id),value=tools[key];link.hidden=!value;if(value)link.href=value;else link.removeAttribute('href');}}
+ let toolsSignature='';
+ function showTools(tools){const signature=JSON.stringify([tools.aiChatUrl||'',tools.mediaStudioUrl||'']);for(const [id,key]of [['ai-chat','aiChatUrl'],['media-studio','mediaStudioUrl']]){const link=$(id),value=tools[key];link.hidden=!value;if(value)link.href=value;else link.removeAttribute('href');}if(signature!==toolsSignature){toolsSignature=signature;window.dispatchEvent(new Event('roomgoblin:toolschange'));}}
  function classChoices(){
   const select=$('class-select'),selected=current?.classId,groups=[['Classes with assignments or learners',classes.filter(c=>c.assignmentCount||c.studentCount)],['Other classes',classes.filter(c=>!c.assignmentCount&&!c.studentCount)]];
   select.replaceChildren();for(const [label,rows]of groups){if(!rows.length)continue;const group=node('optgroup');group.label=label;for(const row of rows)group.append(new Option(row.title,row.id));select.append(group);}

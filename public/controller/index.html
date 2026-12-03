@@ -307,6 +307,13 @@ nav button{min-width:135px}
   <label class="rg-nav-search">Find a workspace<input id="workspaceSearch" type="search" placeholder="Search navigation…" autocomplete="off"></label>
   <nav aria-label="Main navigation">
     <button data-page="overview" class="active" aria-current="page">Today</button>
+    <details class="rg-nav-group" data-service-group open hidden><summary>Teaching &amp; play</summary>
+      <a href="/learn" data-service-permission="teacher" hidden>Teacher workspace</a>
+      <a href="/learn/chess" data-service-permission="teacher" hidden>Chess</a>
+      <a href="/learn/mariokart" data-service-permission="teacher" hidden>Mario Kart</a>
+      <a href="/learn/chess-public" data-service-permission="teacher" hidden>Public chess</a>
+    </details>
+    <details class="rg-nav-group" data-service-group data-service-tools-group hidden><summary>AI &amp; media</summary><div data-service-tools></div></details>
     <details class="rg-nav-group" open><summary>Room controls</summary>
       <button data-page="av">Displays & AV</button><button data-page="lights">Lighting</button><button data-page="esphome">ESPHome devices</button>
       <button data-page="display">Display content</button><button data-page="music">Background music</button><button data-page="weather">Weather</button><button data-page="sports">Sports</button>

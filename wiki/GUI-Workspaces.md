@@ -1,24 +1,35 @@
 # Operator workspaces
 
 
-## Shared service menu
+## Unified operator navigation
 
-The controller, teacher workspace, Chess Control Center, Mario Kart race desk,
-standalone display/lab tools and Managed Displays share a top **RoomGoblin services**
-menu. It opens on desktop and starts collapsed on phones. Escape closes it and
-returns focus to its heading. Embedded lab/display frames keep their sessions and
-omit the duplicate menu.
+The controller keeps one existing sidebar. **Teaching & play** adds Teacher
+workspace, Chess, Mario Kart and Public chess beside its current workspaces;
+configured AI/media tools share a separate searchable group. Existing room,
+planning, administration and account controls retain their handlers and mobile
+drawer. There is no additional full-width services bar.
 
-Links use this appliance's origin: `/controller/`, `/learn`, `/learn/chess`,
+Standalone teacher, Chess, Mario Kart, display/lab and Managed Displays pages
+use a matching 224px sidebar with the canonical RoomGoblin logo, grouped links,
+search and current-page highlighting. Repeated global header links are hidden
+only after the sidebar is installed; local controls, account actions and the
+Chess TV leaderboard remain. Existing nodes and dialogs are reparented intact;
+embedded lab/display frames keep their original sessions and omit the shell.
+
+At phone/tablet widths, Menu opens a drawer with a backdrop, focus containment
+and inert page content. Escape and Close navigation restore focus. Session loss
+closes the drawer, retires pending reads and hides private shortcuts. Chess board
+focus can reclaim the full desktop width. Styling is limited to opted-in operator
+pages; no SCORM, public play or physical receiver styles or allowlists change.
+
+Links use the current appliance origin: `/controller/`, `/learn`, `/learn/chess`,
 `/learn/mariokart`, `/learn/chess-public`, `/controller/display.html`,
 `/controller/veyon.html`, `/controller/lab.html` and `/managed-displays/`.
-Teacher, lab, display and administrator shortcuts follow the current account's
+Teacher, lab, display and administrator shortcuts follow current account
 permissions; every destination retains server authorization. Public chess still
-requires explicit administrator enablement. Configured AI chat and Images & media
-addresses come from the existing teacher tool settings, without guessed service
-hostnames. Invalid URLs are omitted. Optional link discovery failures never block
-the workspace. No menu is added to SCORM, public play or physical receivers, and
-student gateway allowlists remain unchanged.
+requires explicit administrator enablement. AI chat and Images & media use the
+existing configured HTTPS tool URLs. Invalid addresses are omitted, and optional
+link discovery failures never block the current workspace.
 
 ## Classroom progress
 

@@ -126,30 +126,40 @@ class WorkspaceBrowserTests(unittest.TestCase):
                         '/api/v1/learning/platform/tools': {'ok': True, 'tools': {
                             'aiChatUrl': 'https://ai.example.test/',
                             'mediaStudioUrl': 'javascript:alert(1)'}}})
-                    menu = page.locator('.rg-service-menu')
-                    page.wait_for_function("document.querySelector('.rg-service-menu')")
+                    sidebar = page.locator('#workspaceSidebar')
+                    self.assertEqual(page.locator('.rg-service-menu,.rg-service-sidebar').count(), 0)
                     if role is None:
-                        self.assertEqual(menu.locator('a:not([hidden])').count(), 0)
-                        self.assertTrue(menu.evaluate('(el) => el.inert'))
+                        page.locator('#loginOverlay').wait_for(state='visible')
+                        self.assertEqual(sidebar.locator('[data-service-permission]:not([hidden])').count(), 0)
+                        self.assertTrue(sidebar.evaluate("(el) => !!el.closest('[inert]')"))
                         continue
                     if width == 390:
-                        self.assertFalse(menu.evaluate('(el) => el.open'))
-                        menu.locator('summary').click()
-                    page.wait_for_function("!document.querySelector('.rg-service-menu a').hidden")
-                    self.assertEqual(menu.locator('a[aria-current="page"]').inner_text(), 'Room controls')
-                    self.assertEqual(menu.locator('a[href="/learn/chess"]:visible').count(), int(role in ('teacher', 'admin')))
-                    self.assertEqual(menu.locator('a[href="/learn/mariokart"]:visible').count(), int(role in ('teacher', 'admin')))
-                    self.assertEqual(menu.locator('a[href="/managed-displays/"]:visible').count(), int(role == 'admin'))
+                        page.locator('#workspaceMenu').click()
                     if role in ('teacher', 'admin'):
-                        ai = menu.get_by_role('link', name='AI chat', exact=True)
-                        ai.wait_for()
+                        sidebar.get_by_role('link', name='Chess', exact=True).wait_for()
+                    self.assertEqual(sidebar.get_by_role('link', name='Chess', exact=True).is_visible(), role in ('teacher', 'admin'))
+                    self.assertEqual(sidebar.get_by_role('link', name='Mario Kart', exact=True).is_visible(), role in ('teacher', 'admin'))
+                    managed = sidebar.locator('a[href="/managed-displays/"]')
+                    self.assertEqual(managed.evaluate('(el) => !el.hidden'), role == 'admin')
+                    if role == 'admin':
+                        sidebar.get_by_text('Administration', exact=True).click()
+                        self.assertTrue(managed.is_visible())
+                    if role in ('teacher', 'admin'):
+                        sidebar.locator('[data-service-tools] a').wait_for(state='attached')
+                        sidebar.locator('[data-service-tools-group] > summary').click()
+                        ai = sidebar.get_by_role('link', name='AI chat', exact=True)
                         self.assertEqual(ai.get_attribute('rel'), 'noopener noreferrer')
-                        self.assertEqual(menu.get_by_role('link', name='Images & media').count(), 0)
+                        self.assertTrue(ai.is_visible())
+                        self.assertEqual(sidebar.get_by_role('link', name='Images & media').count(), 0)
+                        page.locator('#workspaceSearch').fill('Chess')
+                        self.assertTrue(sidebar.get_by_role('link', name='Chess', exact=True).is_visible())
+                        self.assertTrue(sidebar.locator('[data-service-tools-group]').evaluate('(el) => el.hidden'))
+                        page.locator('#workspaceSearch').fill('')
                     self.evidence(page, errors, f'services-{width}-{role}')
-                    menu.locator('summary').focus()
-                    page.keyboard.press('Escape')
-                    self.assertFalse(menu.evaluate('(el) => el.open'))
-                    self.assertTrue(menu.locator('summary').evaluate('(el) => el === document.activeElement'))
+                    if width == 390:
+                        page.keyboard.press('Escape')
+                        self.assertEqual(page.locator('#workspaceMenu').get_attribute('aria-expanded'), 'false')
+                        self.assertTrue(page.locator('#workspaceMenu').evaluate('(el) => el === document.activeElement'))
 
     def test_service_menu_retires_pending_tool_reads_on_session_loss(self):
         pending = []
@@ -164,8 +174,82 @@ class WorkspaceBrowserTests(unittest.TestCase):
         for route in pending:
             route.fulfill(json={'ok': True, 'tools': {'aiChatUrl': 'https://ai.example.test/'}})
         page.wait_for_timeout(100)
-        self.assertEqual(page.locator('.rg-service-menu a:not([hidden])').count(), 0)
+        self.assertEqual(page.locator('[data-service-permission]:not([hidden])').count(), 0)
+        self.assertEqual(page.locator('[data-service-tools] a').count(), 0)
         self.evidence(page, errors, 'services-retired')
+
+    def test_sidebar_owns_tool_links_loaded_after_the_teacher_page_mounts(self):
+        page, errors = self.page('/learn/', overrides={
+            '/api/v1/learning/me': {'ok': True, 'user': {'teacher': True, 'admin': True,
+                'alias': 'Test teacher', 'learnerKey': 'fixture'}, 'classes': [], 'activeClassId': None},
+            '/api/v1/learning/teacher/classes': {'ok': True, 'classes': []},
+            '/api/v1/learning/platform/tools': {'ok': True, 'tools': {'aiChatUrl': 'https://ai.example.test/'}}})
+        page.locator('#workspace').wait_for()
+        page.locator('#serviceSidebar').get_by_role('link', name='AI chat', exact=True).wait_for()
+        page.wait_for_function("document.getElementById('ai-chat').getAttribute('href') === 'https://ai.example.test/'")
+        self.assertFalse(page.locator('#ai-chat').evaluate('(el) => el.hidden'))
+        self.assertFalse(page.locator('#ai-chat').is_visible())
+        self.assertEqual(page.get_by_role('link', name='AI chat', exact=True).count(), 1)
+        self.evidence(page, errors, 'sidebar-teacher-tools')
+
+    def test_sidebar_focus_refresh_keeps_navigation_stable_then_hides_expired_links(self):
+        held, hold = [], [False]
+        def transport(route, target):
+            if hold[0] and target == '/api/v1/auth/status':
+                held.append(route)
+                return True
+            return False
+        page, errors = self.page('/controller/veyon.html', transport=transport)
+        chess = page.locator('#serviceSidebar').get_by_role('link', name='Chess', exact=True)
+        chess.wait_for()
+        chess.focus()
+        hold[0] = True
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        self.held_route(page, held)
+        self.assertTrue(chess.is_visible())
+        self.assertTrue(chess.evaluate('(el) => el === document.activeElement'))
+        for route in held:
+            route.fulfill(json={'ok': True, 'user': None})
+        page.locator('#serviceSidebar a[href="/learn/chess"]').wait_for(state='hidden')
+        self.evidence(page, errors, 'sidebar-focus-refresh')
+
+    def test_standalone_sidebar_layout_search_current_page_and_embedded_sessions(self):
+        for width in (390, 1440):
+            for path in ('/controller/display.html', '/controller/veyon.html', '/controller/lab.html',
+                         '/managed-displays/', '/learn/', '/learn/chess/', '/learn/mariokart/'):
+                with self.subTest(width=width, path=path):
+                    page, errors = self.page(path, width)
+                    sidebar = page.locator('#serviceSidebar')
+                    sidebar.wait_for(state='attached')
+                    self.assertEqual(page.locator('.rg-service-content').count(), 1)
+                    self.assertEqual(page.locator('.rg-service-menu').count(), 0)
+                    self.assertEqual(sidebar.locator('a[aria-current="page"]').count(), 1)
+                    if width == 390:
+                        page.get_by_role('button', name='Open navigation', exact=True).click()
+                        self.assertTrue(page.locator('.rg-service-content').evaluate('(el) => el.inert'))
+                        page.keyboard.press('Shift+Tab')
+                        self.assertTrue(sidebar.locator('a[href="/managed-displays/"]').evaluate('(el) => el === document.activeElement'))
+                        page.keyboard.press('Tab')
+                        self.assertTrue(sidebar.get_by_role('button', name='Close navigation', exact=True).evaluate('(el) => el === document.activeElement'))
+                    sidebar.get_by_role('link', name='Chess', exact=True).wait_for()
+                    sidebar.get_by_role('searchbox').fill('Chess')
+                    self.assertEqual(sidebar.locator('nav a:visible').count(), 2)
+                    sidebar.get_by_role('searchbox').fill('')
+                    self.evidence(page, errors, f'sidebar-{width}-{path.strip("/").replace("/", "-" )}')
+                    if width == 390:
+                        page.keyboard.press('Escape')
+                        self.assertFalse(page.locator('.rg-service-content').evaluate('(el) => el.inert'))
+                        self.assertTrue(page.get_by_role('button', name='Open navigation', exact=True).evaluate('(el) => el === document.activeElement'))
+        page, errors = self.page('/controller/')
+        page.locator('nav button[data-page="lab"]').click()
+        embedded = page.frame_locator('#labVeyonFrame')
+        embedded.get_by_role('heading', name='Veyon computers', exact=True).wait_for()
+        self.assertEqual(embedded.locator('#serviceSidebar').count(), 0)
+        page.evaluate("window.fixtureEmbeddedFrame = document.getElementById('labVeyonFrame')")
+        page.locator('#workspaceFocus').click()
+        self.assertTrue(page.evaluate("window.fixtureEmbeddedFrame === document.getElementById('labVeyonFrame')"))
+        self.assertEqual(embedded.locator('#serviceSidebar').count(), 0)
+        self.evidence(page, errors, 'sidebar-embedded')
 
     def test_operator_pages_at_mobile_and_desktop(self):
         for width in (390, 1440):
