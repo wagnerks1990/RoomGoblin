@@ -1,11 +1,11 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path"),vm=require("node:vm");
-const {PlaybackRecovery,mediaSelection}=require("../src/background-music"),source=fs.readFileSync(path.join(__dirname,"../src/server.js"),"utf8");
+const {PlaybackRecovery,checkRadioSource,mediaSelection}=require("../src/background-music"),source=fs.readFileSync(path.join(__dirname,"../src/server.js"),"utf8");
 const start=source.indexOf("async function backgroundMusicStart("),end=source.indexOf("\nasync function backgroundMusicReconcilePriority",start);assert.ok(start>0&&end>start);
 function fixture({stage="play",uncertain=false}={}){
  const recovery=new PlaybackRecovery({now:()=>100000}),r={sessionGeneration:0},calls=[];
  const error=Object.assign(Error("fixture rejected playback"),{mayHaveExecuted:uncertain});
- const ctx=vm.createContext({Date,backgroundMusicStartBusy:false,backgroundMusicRuntime:r,backgroundMusicRecovery:recovery,
+ const ctx=vm.createContext({Date,maApiGeneration:0,checkRadioSource,backgroundMusicStartBusy:false,backgroundMusicRuntime:r,backgroundMusicRecovery:recovery,
   backgroundMusicPriorityBlocked:()=>false,backgroundMusicSchedule:()=>({playerId:"A",favoriteId:"station",volume:20}),
   backgroundMusicFavoriteById:()=>({id:"station",uri:"radio://A",name:"Station"}),mediaSelection,
   backgroundMusicActualPlayerState:async()=>({found:stage!=="unavailable",available:stage!=="unavailable"}),backgroundMusicPlayerProbe:{at:0},

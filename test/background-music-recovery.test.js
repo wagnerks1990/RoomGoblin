@@ -1,6 +1,6 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm");
-const {PlaybackRecovery,mediaSelection,sleepDeadline}=require("../src/background-music");
+const {PlaybackRecovery,checkRadioSource,mediaSelection,sleepDeadline}=require("../src/background-music");
 const player=(elapsed,state="playing",extra={})=>({found:true,available:true,playing:state==="playing",paused:state==="paused",player:{elapsed_time:elapsed,current_media:{title:"Music",duration:180},...extra}});
 
 test("acknowledged playback waits for confirmation, then backs off reloads",()=>{
@@ -137,7 +137,7 @@ test("real Background Music routes share explicit read/write quotas and save a c
 });
 function extract(name){const at=source.indexOf(`async function ${name}(`);assert.ok(at>=0,name);return source.slice(at,Math.min(...[source.indexOf("\nasync function ",at+1),source.indexOf("\nfunction ",at+1),source.indexOf("\napp.",at+1),source.indexOf("\nconst ",at+1)].filter(n=>n>=0)))}
 function runtime(){
- const commands=[],r={playing:true,paused:false,manualSession:true,manualStopped:false,startedKey:"today",activePlayerId:"apollo",activeMedia:{uri:"radio://station/1",name:"Station",mediaType:"radio"},sessionGeneration:0},recovery=new PlaybackRecovery(),ctx=vm.createContext({Date,shutdownRequested:false,fullExportFreeze:{requested:false},backgroundMusicTickBusy:false,backgroundMusicStartBusy:false,backgroundMusicRuntime:r,backgroundMusicRecovery:recovery,backgroundMusicSchedule:()=>({enabled:false,playerId:"other",favoriteId:"default"}),backgroundMusicWindowActive:()=>false,backgroundMusicWindowKey:()=>"today",backgroundMusicPriorityBlocked:()=>false,backgroundMusicActualPlayerState:async cfg=>{assert.equal(cfg.playerId,"apollo");return {found:false}},backgroundMusicPlayerProbe:{},musicAssistantCommand:async(command,args)=>{commands.push({command,args})},diagnosticError:()=>{},backgroundMusicStop:async()=>{commands.push({command:"stop"})}});
+ const commands=[],r={playing:true,paused:false,manualSession:true,manualStopped:false,startedKey:"today",activePlayerId:"apollo",activeMedia:{uri:"radio://station/1",name:"Station",mediaType:"radio"},sessionGeneration:0},recovery=new PlaybackRecovery(),ctx=vm.createContext({Date,maApiGeneration:0,checkRadioSource,shutdownRequested:false,fullExportFreeze:{requested:false},backgroundMusicTickBusy:false,backgroundMusicStartBusy:false,backgroundMusicRuntime:r,backgroundMusicRecovery:recovery,backgroundMusicSchedule:()=>({enabled:false,playerId:"other",favoriteId:"default"}),backgroundMusicWindowActive:()=>false,backgroundMusicWindowKey:()=>"today",backgroundMusicPriorityBlocked:()=>false,backgroundMusicActualPlayerState:async cfg=>{assert.equal(cfg.playerId,"apollo");return {found:false}},backgroundMusicPlayerProbe:{},musicAssistantCommand:async(command,args)=>{commands.push({command,args})},diagnosticError:()=>{},backgroundMusicStop:async()=>{commands.push({command:"stop"})}});
  vm.runInContext(extract("backgroundMusicTick"),ctx);return {ctx,r,recovery,commands};
 }
 test("real tick observes a manual output outside schedule and clears a stale playing flag when it disappears",async()=>{
@@ -174,7 +174,7 @@ test("real sleep deadline stops the owned session and prevents immediate schedul
 });
 
 function startRuntime(){
- const commands=[],r={sessionGeneration:0},ctx=vm.createContext({Date,mediaSelection,backgroundMusicStartBusy:false,backgroundMusicResumeBusy:false,backgroundMusicRuntime:r,backgroundMusicRecovery:new PlaybackRecovery(),backgroundMusicPlayerProbe:{at:10},backgroundMusicPriorityBlocked:()=>false,backgroundMusicSchedule:()=>({playerId:"apollo",favoriteId:"station",volume:25}),backgroundMusicFavoriteById:()=>({id:"station",uri:"demo://radio/1",name:"Radio",mediaType:"radio"}),backgroundMusicActualPlayerState:async()=>player(10),musicAssistantCommand:async(command,args)=>{commands.push({command,args});return null}});
+ const commands=[],r={sessionGeneration:0},ctx=vm.createContext({Date,maApiGeneration:0,checkRadioSource,mediaSelection,backgroundMusicStartBusy:false,backgroundMusicResumeBusy:false,backgroundMusicRuntime:r,backgroundMusicRecovery:new PlaybackRecovery(),backgroundMusicPlayerProbe:{at:10},backgroundMusicPriorityBlocked:()=>false,backgroundMusicSchedule:()=>({playerId:"apollo",favoriteId:"station",volume:25}),backgroundMusicFavoriteById:()=>({id:"station",uri:"demo://radio/1",name:"Radio",mediaType:"radio"}),backgroundMusicActualPlayerState:async()=>player(10),musicAssistantCommand:async(command,args)=>{commands.push({command,args});return command==="music/item_by_uri"?{available:true}:null}});
  vm.runInContext(extract("backgroundMusicStart"),ctx);return {ctx,r,commands};
 }
 test("real start keeps the selected manual song and waits for confirmation instead of claiming it is playing",async()=>{
@@ -187,11 +187,11 @@ test("real start sends no mutation to an unavailable player or during priority a
 });
 test("recovery reload preserves volume and a priority takeover during a submitted play is paused",async()=>{
  const {ctx,commands}=startRuntime();let priority=false;ctx.backgroundMusicPriorityBlocked=()=>priority;
- ctx.musicAssistantCommand=async(command,args)=>{commands.push({command,args});if(command==="player_queues/play_media")priority=true};
- await ctx.backgroundMusicStart({recover:true});assert.deepEqual(commands.map(c=>c.command),["player_queues/play_media","players/cmd/pause"]);
+ ctx.musicAssistantCommand=async(command,args)=>{commands.push({command,args});if(command==="player_queues/play_media")priority=true;if(command==="music/item_by_uri")return {available:true}};
+ await ctx.backgroundMusicStart({recover:true});assert.deepEqual(commands.map(c=>c.command),["music/item_by_uri","player_queues/play_media","players/cmd/pause"]);
 });
 test("an operator stop while play is pending is reasserted after the late acknowledgement",async()=>{
- const {ctx,r,commands}=startRuntime();ctx.musicAssistantCommand=async(command,args)=>{commands.push({command,args});if(command==="player_queues/play_media"){r.sessionGeneration++;r.manualStopped=true;r.activePlayerId=null}};
+ const {ctx,r,commands}=startRuntime();ctx.musicAssistantCommand=async(command,args)=>{commands.push({command,args});if(command==="player_queues/play_media"){r.sessionGeneration++;r.manualStopped=true;r.activePlayerId=null}if(command==="music/item_by_uri")return {available:true}};
  await ctx.backgroundMusicStart();assert.equal(commands.at(-1).command,"players/cmd/stop");assert.equal(r.manualStopped,true);
 });
 test("real resume reasserts priority or Stop if ownership changes during its command",async()=>{

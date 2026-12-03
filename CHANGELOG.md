@@ -8,6 +8,13 @@
 - Wait for Music Assistant's running state during update verification and retain
   safe failure phase/reason details after rollback instead of losing the cause.
 
+- Check provider radio availability before Background Music changes an output or
+  queue. Report provider/station repair guidance, retain bounded scheduled recovery,
+  and stop replaying explicit Music Assistant API rejections over HTTP.
+
+- Document the merged discussion fixes, historical deployment checks and remaining
+  model/Schoology qualification limits. Correct the zero-grade review contract.
+
 - Patch fast-xml-parser to 5.12.1 for GHSA-7cfw-w2rf-f3jc and bound the
   malformed-attribute regression check while preserving LTI XML validation.
 

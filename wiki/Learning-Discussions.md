@@ -61,3 +61,10 @@ Feedback uses an object-root provider schema with server-validated source anchor
 Failed or budget-exhausted relevance/coaching requests leave comments pending
 without discarding an already validated rubric assessment or earlier comments.
 Teacher-review holds and the configured automatic-publication setting still apply.
+
+See [discussion reliability and deployment history](https://github.com/wagnerks1990/RoomGoblin/blob/main/docs/LEARNING-DISCUSSION-RELIABILITY.md)
+for merged PRs #396, #397 and #401, recorded test/deployment evidence and unresolved
+acceptance work. Post-specific source excerpts do not guarantee unique question
+wording: four reviewed coaching questions can repeat. Passing code tests and
+holding disputed grades for review do not establish model scoring accuracy or
+live Schoology launch, resume, gradebook and existing-attempt preservation.
