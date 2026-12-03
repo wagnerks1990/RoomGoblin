@@ -5,7 +5,7 @@
  button.id='classroom-race';button.textContent='Classroom races & leaderboard';button.type='button';
  document.querySelector('.dashboard .buttons').append(button);board.id='kart-board';document.querySelector('.dashboard').append(board);
  const solo=document.createElement('button');solo.type='button';solo.id='kart-solo';solo.textContent='Return to solo play';document.querySelector('.dashboard .buttons').append(solo);
- let identity=null,selected=null,channel=null,socket=null,ping=null,active=false,automatic=true,busy=false,waiting=false,retryAt=0,lastLearner='';
+ let identity=null,selected=null,channel=null,socket=null,ping=null,active=false,automatic=true,busy=false,waiting=false,retryAt=0,lastLearner='',intent=0;
  const say=s=>{board.textContent=s;document.querySelector('#lms-status').textContent=s;};
  const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
  function configured(){try{const u=new URL(cfg.origin);return cfg.build==='mk64js-v0.0.17-rg1'&&u.origin===cfg.origin&&(u.protocol==='https:'||u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname))&&/^[a-f0-9-]{36}$/.test(cfg.activityId)&&(cfg.teacher===true||/^[a-f0-9]{64}$/.test(cfg.enrollmentKey));}catch{return false;}}
@@ -25,16 +25,18 @@
   lastLearner=reportedId;if(identity)return;
   const reportedIdHash=hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(reportedId))));
   const prior=state.kart;
-  identity=prior?.activityId===cfg.activityId&&prior.reportedIdHash===reportedIdHash&&/^[a-f0-9]{64}$/.test(prior.participantToken)?prior:{activityId:cfg.activityId,reportedIdHash,participantToken:hex(crypto.getRandomValues(new Uint8Array(32)))};
-  state.kart=identity;if(!save())throw Error('Save the private race credential in Schoology before connecting. Retry the LMS save.');
-  await request('/enroll',{participantToken:identity.participantToken,reportedId,name:String(call('LMSGetValue','cmi.core.student_name')||'Driver')},true);
+  const candidate=prior?.activityId===cfg.activityId&&prior.reportedIdHash===reportedIdHash&&/^[a-f0-9]{64}$/.test(prior.participantToken)?prior:{activityId:cfg.activityId,reportedIdHash,participantToken:hex(crypto.getRandomValues(new Uint8Array(32)))};
+  state.kart=candidate;if(!save())throw Error('Save the private race credential in Schoology before connecting. Retry the LMS save.');
+  await request('/enroll',{participantToken:candidate.participantToken,reportedId,name:String(call('LMSGetValue','cmi.core.student_name')||'Driver')},true);
   if(learner()!==reportedId)throw Error('The LMS learner changed. Relaunch this activity.');
+  identity=candidate;
  }
  function stop(message){if(socket){const old=socket;socket=null;old.close();}clearInterval(ping);ping=null;active=false;if(message)say(message);}
  function text(tag,value){const n=document.createElement(tag);n.textContent=value;return n;}
  async function showRaces(){
+  const owner=intent;
   if(active){stop('You left the race. A running heat records a disconnect.');continuePlaying();}
-  try{await enroll();const result=await request('/kart/events');board.replaceChildren(text('h3','Classroom races'),text('p','Client-reported finishes. This game sends no grade.'));
+  try{await enroll();const result=await request('/kart/events');if(owner!==intent)return;board.replaceChildren(text('h3','Classroom races'),text('p','Client-reported finishes. This game sends no grade.'));
    for(const event of result.events){const box=text('section','');box.append(text('h4',event.title),text('p',event.course+' · '+event.cc+'cc · '+(event.heat?.status||'Waiting for teacher')));
     if(event.enabled){
      const driver=document.createElement('select');driver.setAttribute('aria-label','Choose driver');for(const c of ['mario','luigi','peach','toad','yoshi','donkeykong','wario','bowser'])driver.add(new Option(c,c));
@@ -43,19 +45,20 @@
     const ol=document.createElement('ol');for(const row of event.board)ol.append(text('li',row.alias+' — '+(row.finish_ms/1000).toFixed(3)+'s'));box.append(ol);board.append(box);
    }
    if(!result.events.length)board.append(text('p','Your teacher has not created a race event yet.'));
-  }catch(error){say(error.message);}
+  }catch(error){if(owner===intent)say(error.message);}
  }
  function join(event,char){automatic=true;selected={...event,char};waiting=true;continuePlaying();$('#game').src='game/index.html?track='+event.course+'&cc='+event.cc+'&mode=vs&players='+event.seats+'&char='+char+'&graphics=240&3d=2d&jump=jump';say('Automatically joining '+event.title+'. Drivers connect and full heats start automatically.');}
  async function autoMatch(){
   if(!automatic||busy||active||waiting||document.hidden||Date.now()<retryAt||mode!=='graded'||!canContinuePlaying()||finished||!configured())return;
-  busy=true;try{await enroll();let result=await request('/kart/events');if(!result.events.length){await request('/kart/events',{});result=await request('/kart/events');}const event=result.events.find(e=>e.enabled&&(!cfg.eventId||e.id===cfg.eventId));
+  const owner=intent,valid=()=>owner===intent&&automatic&&!document.hidden&&canContinuePlaying()&&!finished;
+  busy=true;try{await enroll();if(!valid())return;let result=await request('/kart/events');if(!valid())return;if(!result.events.length){await request('/kart/events',{});result=await request('/kart/events');}if(!valid())return;const event=result.events.find(e=>e.enabled&&(!cfg.eventId||e.id===cfg.eventId));
    if(event)join(event,localStorage.getItem('mk64char')||'mario');else{continuePlaying();say('Connected to RoomGoblin. Waiting for an open classroom heat; solo play is available.');}
-  }catch(error){say(error.message+' Solo play remains available.');retryAt=Date.now()+15000;identity=null;}finally{busy=false;}
+  }catch(error){if(valid()){say(error.message+' Solo play remains available.');retryAt=Date.now()+15000;identity=null;}}finally{busy=false;}
  }
- button.onclick=()=>{automatic=false;waiting=false;showRaces();};
- solo.onclick=()=>{if(!canContinuePlaying()){say('Choose Play multiplayer or Play solo to begin.');return;}automatic=false;waiting=false;stop('Solo play selected. No grade is sent.');selected=null;continuePlaying();$('#game').src='game/index.html?graphics=240&3d=2d';};
+ button.onclick=()=>{intent++;automatic=false;waiting=false;showRaces();};
+ solo.onclick=()=>{if(!canContinuePlaying()){say('Choose Play multiplayer or Play solo to begin.');return;}intent++;automatic=false;waiting=false;stop('Solo play selected. No grade is sent.');selected=null;continuePlaying();$('#game').src='game/index.html?graphics=240&3d=2d';};
  const matchTimer=setInterval(autoMatch,3000);
- window.RoomGoblinKart={get active(){return active;},match(){automatic=true;retryAt=0;if(!configured()){say('Multiplayer requires a RoomGoblin connection file. This template can play solo.');return;}autoMatch();},stop,open(options,receive){
+ window.RoomGoblinKart={get active(){return active;},match(){intent++;automatic=true;retryAt=0;if(!configured()){say('Multiplayer requires a RoomGoblin connection file. This template can play solo.');return;}autoMatch();},stop,open(options,receive){
   if(!selected||!identity||mode!=='graded'||!canContinuePlaying()||options.course!==selected.course||options.mode!=='vs')throw Error('Private race selection required.');
   stop();active=true;waiting=false;
   const url=new URL(cfg.origin);url.protocol=url.protocol==='https:'?'wss:':'ws:';url.pathname='/api/v1/learning/direct/activities/'+cfg.activityId+'/kart/socket';
@@ -73,6 +76,6 @@
   channel={send(m){if(socket===ws&&ws.readyState===1)ws.send(JSON.stringify(m));},close(){if(socket===ws)stop();}};return channel;
  }};
  // Leaving the visible race is explicit DNF; never freeze one peer inside a heat.
- const originalPause=pause;pause=function(){if(active){automatic=false;stop('You left the race to open an activity screen. Choose Classroom races to reconnect.');}originalPause();};
- addEventListener('beforeunload',()=>{clearInterval(matchTimer);stop();});
+ const originalPause=pause;pause=function(){intent++;if(active){automatic=false;stop('You left the race to open an activity screen. Choose Classroom races to reconnect.');}originalPause();};
+ addEventListener('beforeunload',()=>{intent++;automatic=false;clearInterval(matchTimer);stop();});
 })();

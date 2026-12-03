@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Theme Mario Kart standings as a Grand Prix board with podiums, connected drivers,
+  queue counts and racing stats. Add a teacher-only standings/live-game view that
+  follows heats without joining a seat. Exclude active heats from recorded race
+  statistics and recheck closed/paused assignments for spectator connections.
+
 - Integrate teaching/game links into the controller sidebar and give standalone
   operator pages matching grouped navigation, search and a mobile drawer. Remove
   the separate services strip while preserving permissions and embedded sessions.

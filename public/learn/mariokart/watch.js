@@ -3,7 +3,7 @@
  const params=new URLSearchParams(location.search),activity=params.get('activity'),event=params.get('event'),frame=document.getElementById('game'),status=document.getElementById('status');let ws=null,ping=null,stopped=false;
  const say=s=>status.textContent=s;
  const api=async(path,body)=>{const response=await fetch('/api/v1/learning/teacher/activities/'+activity+'/kart/'+path,{method:body?'POST':'GET',credentials:'same-origin',headers:{'Content-Type':'application/json','X-RoomGoblin-Learning':'1'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});const result=await response.json();if(!response.ok)throw Error(result.error||'Watch connection failed.');return result;};
- function stop(){stopped=true;clearInterval(ping);ws?.close();frame.removeAttribute('src');}
+ function stop(){stopped=true;clearInterval(ping);ws?.close();frame.removeAttribute('src');if(parent!==window)parent.postMessage({type:'kart-watch-stopped',watchId:params.get('watchId')},location.origin);}
  try{
   const [credential,monitor]=await Promise.all([api('credential',{role:'watch'}),api('monitor')]);const e=monitor.events.find(x=>x.id===event);if(!e||e.heat?.status!=='racing')throw Error('This heat is not racing.');
   window.RoomGoblinKart={open(options,receive){
@@ -21,4 +21,5 @@
  }catch(error){say(error.message);stop();}
  addEventListener('message',message=>{if(message.source===frame.contentWindow&&message.data?.type==='kart-ready')frame.contentWindow.kartResume?.();});
  addEventListener('beforeunload',stop);
+ addEventListener('pagehide',stop);
 })();

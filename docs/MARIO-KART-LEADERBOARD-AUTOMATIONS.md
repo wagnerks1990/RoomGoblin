@@ -19,6 +19,14 @@ racing statistics. No teacher login, participant bearer, enrollment key, grades 
 answers belong in the Website action. Teacher controls and live race watching stay
 in the protected race desk; this display is a read-only leaderboard.
 
+The development Grand Prix refresh adds podium cards, connected starting-grid
+aliases, queue/available counts and finish/DNF statistics to this same public URL.
+The separate **Leaderboard + live game** link in the teacher race desk requires
+teacher authentication. Do not use that protected link in an anonymous receiver
+automation or insert teacher credentials into a Website action. Existing published
+board URLs remain compatible; the themed version requires deployment of the source
+changes described in [multiplayer documentation](MARIO-KART-MULTIPLAYER.md).
+
 ## Use the receiver's RoomGoblin origin
 
 The automation URL must use the **same scheme, host and port as the TV receiver's

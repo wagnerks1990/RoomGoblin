@@ -16,6 +16,39 @@ connected available drivers, race counts, finishes, wins, podiums, DNFs and best
 times. The page refreshes every three seconds without replacing event-setup drafts.
 All monitoring APIs recheck class ownership and teacher capability.
 
+### Standings and live-game views (development)
+
+Each event offers **Leaderboard, players & stats** and **Leaderboard + live game**.
+Both open `/learn/mariokart/board?activity=<assignment UUID>&event=<event UUID>`;
+the live version adds `&view=live`. These are teacher-authenticated, event-scoped
+views. The live version renders the actual read-only game spectator beside the
+standings, waits through lobbies/loading and follows the next heat automatically.
+Polling keeps the existing spectator frame while the same heat remains active.
+It never joins a driving seat or sends gameplay input. Teacher session, assignment
+closure/pause and event enablement remain authorization boundaries for watching.
+
+The published `/mariokart/leaderboard?event=<event UUID>` uses the same Grand Prix
+theme: checkered stripe, medal-colored podium cards, ranked racing statistics and
+starting grid. It additionally projects connected reduced aliases/characters,
+queue count and available-player count. It exposes no connection IDs, private
+bearers or teacher credentials. This public version does **not** expose the game
+spectator or private game assets; adding `view=live` cannot enable them.
+
+Racing statistics count terminal finished/aborted heats; current lobbies, loading
+and active races appear in the starting grid instead. Wins, podiums and best times
+still require a finished heat. Aborted seats may count as races/DNFs, never wins.
+All results remain client-reported. Boards refresh every five seconds with one
+bounded request at a time and clear displayed data/live frames on read failures.
+
+These board changes require a reviewed deployment and do not modify automations.
+The companion multiplayer-only v3 package retains the existing connection and game
+assets. Its client fixes delayed enrollment/list requests overriding a later Solo
+choice and only treats a bearer as enrolled after the LMS save/enrollment succeeds.
+Existing v2 packages remain compatible with the backend; replace the Schoology ZIP
+to receive those client fixes. No questions, completion writes or grade writes are
+added.
+The combined view needs a teacher browser session and is not an anonymous TV URL.
+
 Teachers can move a waiting driver up/down, remove that driver to **Available online
 players**, and add that connected driver back to a heat/queue. Removal keeps the
 socket connected and prevents automatic requeue from undoing the teacher's action.
