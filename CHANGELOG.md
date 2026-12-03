@@ -10,6 +10,10 @@
   follows heats without joining a seat. Exclude active heats from recorded race
   statistics and recheck closed/paused assignments for spectator connections.
 
+- Add optional Securly console kiosk page monitoring with bounded browser recovery
+  and Monday-Friday 07:00-15:00 Eastern screen hours. Existing hosts require a
+  separate monitor installation and kiosk restart; physical acceptance is pending.
+
 - Integrate teaching/game links into the controller sidebar and give standalone
   operator pages matching grouped navigation, search and a mobile drawer. Remove
   the separate services strip while preserving permissions and embedded sessions.
