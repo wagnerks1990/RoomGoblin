@@ -61,11 +61,52 @@ its publication. Keep teacher review available and qualify the actual
 rubric/model before release. Mixed-support criteria, including independently confirmed partial evidence,
 now keep the whole assessment in needs_review. Eligible coaching still posts
 once; no new final grade or LMS receipt is published until teacher approval.
-Clear full/zero-support assessments retain the configured automatic path.
+All-zero authored discussion assessments also require teacher review. For a
+nonzero assessment, an independent public-rubric check verifies each zero-scored
+own-contribution criterion; disputed or unavailable verification holds the whole
+assessment. Remaining validated assessments use the configured publication path.
 This guard is not a guarantee that every remaining model decision is correct.
 Existing scores and provider/publication settings
 are not changed or replayed. Call use increased in some paths; class-size budget
 and provider capacity must be checked before rollout.
+
+## Post-specific coaching and failure isolation
+
+Each eligible main post can receive at most one public automatic comment; replies
+never receive automatic comments. Feedback quotes a validated excerpt from that
+same post and selects one of four server-owned coaching questions. This grounds
+the response in the post but does not promise unique question wording: questions
+can repeat. Unrelated or uncertain writing receives no automatic public response.
+
+The provider request uses an object-root schema. Server validation still rejects
+fabricated anchors and inconsistent response fields. If relevance checking or
+coaching fails, including exhaustion of the existing 24-call review budget, the
+affected comment remains pending. The validated assessment and earlier generated
+comments are retained; teacher-review holds and publication settings still apply.
+See [the direct API contract](DIRECT-ASSIGNMENT-API.md#post-specific-automatic-coaching).
+
+## Merged fixes and recorded deployment verification
+
+- [PR #396](https://github.com/wagnerks1990/RoomGoblin/pull/396) added composer
+  readiness, scoped draft recovery, shared preview and partial-evidence holds.
+- [PR #397](https://github.com/wagnerks1990/RoomGoblin/pull/397) grounded coaching
+  in individual posts and added all-zero and disputed-zero review holds.
+- [PR #401](https://github.com/wagnerks1990/RoomGoblin/pull/401) corrected provider
+  schema compatibility and isolated relevance/coaching failures from valid grades.
+  It was merged and deployed on November 18, 2026 as
+  `169c6c33ba9fc81ba278acb5c68ff35fdd4ceb8f`. Recorded validation: 57 focused
+  checks passed; the supported Linux runner passed application checks and tests
+  with 2,984 passed, 0 failed and 2 skipped. PR and merged-main CI, Chromium/Firefox,
+  code/security reviews and image publication passed. Native updater verification
+  confirmed the exact Hub image revision, health, database integrity and unchanged
+  preexisting learning records, with an operational backup and rollback available.
+
+These are historical results for those revisions, not fresh tests of later main
+commits. The deployment retained paused automatic publication. Provider/model
+scoring qualification, classroom capacity and live Schoology launch/resume/grade
+acceptance remain separate unresolved checks; a review hold does not make an
+incorrect proposed score accurate. Later code deployments do not update uploaded
+Schoology packages or establish a lossless existing-attempt replacement process.
 
 The shared preview is automatic and requires no extra login. Private teacher
 authentication inside an LMS package is not included; browse/review mode does
