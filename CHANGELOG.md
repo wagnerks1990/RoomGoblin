@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Retry student kart fetch/relay failures with bounded backoff, jitter, online
+  recovery and saved-bearer reuse. Add an explicit next-heat queue action and
+  prominent queue position without changing authentication or FIFO ownership.
+
 - Keep student Mario Kart multiplayer enrollment on a visible connection screen
   instead of implicitly opening solo. Surface LMS-save errors in the panel and
   tolerate blocked browser character preferences without changing authorization.

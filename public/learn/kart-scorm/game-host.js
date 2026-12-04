@@ -23,6 +23,7 @@ function start(multiplayer){
  if(multiplayer){$('#lms-status').textContent='Connecting to RoomGoblin. Up to four players per heat; extra drivers queue for the next heat.';window.RoomGoblinKart?.match();}
  else $('#kart-solo')?.click();
 }
+$('#join-next').onclick=()=>{if(window.RoomGoblinKart?.active){$('#lms-status').textContent='Already connected to the race or next-heat queue. Keep this page open.';return;}start(true);};
 $('#multiplayer').onclick=()=>start(true);$('#solo-start').onclick=()=>start(false);
 if(window.ROOMGOBLIN_KART?.teacher)addEventListener('load',()=>start(true));
 $('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $('#track').requestFullscreen();}catch{$('#lms-status').textContent='Fullscreen is unavailable in this LMS frame. Use a separate window.';}};

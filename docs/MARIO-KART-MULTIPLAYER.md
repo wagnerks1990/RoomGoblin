@@ -16,6 +16,20 @@ connected available drivers, race counts, finishes, wins, podiums, DNFs and best
 times. The page refreshes every three seconds without replacing event-setup drafts.
 All monitoring APIs recheck class ownership and teacher capability.
 
+Student multiplayer retries transient fetch/timeout failures with one connection
+attempt in flight, bounded exponential backoff and jitter. Retry-After is honored
+up to two minutes. Offline launches wait for the browser's online event. Transient
+failures retain the saved private bearer; authentication rejection still requires
+fresh authorization and never claims another learner. Network/filter failures and
+unreadable proxy responses are reported in the visible connection panel. Explicit
+solo selection cancels retry intent; late responses cannot undo that choice.
+
+**Join race / queue for next heat** is available from the standalone dashboard,
+including after solo practice. Extra connected drivers receive their queue
+position on the game surface and are promoted automatically in FIFO order when a
+new heat opens. Repeated Join clicks do not disconnect an already queued learner.
+Keep the activity open and visible; leaving a live race still disconnects it.
+
 Multiplayer launch holds the connection screen until the selected classroom game
 is ready to load. It never opens solo as an implicit fallback during enrollment.
 LMS-save/network errors appear in the launch panel as well as the dashboard, with

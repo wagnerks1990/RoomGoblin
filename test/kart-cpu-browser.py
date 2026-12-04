@@ -16,11 +16,11 @@ try:
   assert context.request.post(info['teacherUrl']+'/api/v1/auth/login',data={'username':'teacher-test','password':'synthetic-test-password'}).status==200
   page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)))
   page.goto(info['teacherUrl']+'/learn/mariokart/play/?activity='+info['activityId']+'&event='+info['eventId'])
-  page.get_by_text('Connected · 1/4 drivers.',exact=False).first.wait_for(timeout=90000)
+  page.locator('#kart-board').get_by_text('Connected',exact=False).wait_for(timeout=90000)
   checks.append('Teacher automatically joins the selected multiplayer lobby')
   frame=page.frame_locator('#game');frame.locator('#game').press('Enter')
   page.wait_for_function("document.querySelector('#game').contentWindow.__game?.state==='race'",timeout=90000)
-  page.get_by_text('CPU and solo play stay local',exact=False).first.wait_for(timeout=10000)
+  page.locator('#kart-board').get_by_text('CPU and solo play stay local',exact=False).wait_for(timeout=10000)
   frame_url=page.locator('#game').get_attribute('src')
   page.wait_for_timeout(10000)
   assert page.locator('#game').get_attribute('src')==frame_url
@@ -36,7 +36,7 @@ try:
   checks.append('CPU play releases the multiplayer seat without reconnecting')
   page.get_by_role('button',name='Classroom races & leaderboard',exact=True).click()
   page.get_by_role('button',name=re.compile('^Join ')).click()
-  page.get_by_text('Connected · 1/4 drivers.',exact=False).first.wait_for(timeout=90000)
+  page.locator('#kart-board').get_by_text('Connected',exact=False).wait_for(timeout=90000)
   assert page.evaluate('RoomGoblinKart.active')
   checks.append('Explicitly joining a classroom heat reconnects after CPU play')
   browser.close()
