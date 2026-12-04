@@ -5,6 +5,9 @@
 
 ## Unreleased
 
+- Stop automatic Mario Kart rematching when Enter intentionally leaves the lobby
+  for a local CPU race, preventing the parent from reloading the game into waiting.
+
 - Add a shared Send to displays picker for chess and Mario Kart leaderboards,
   using receiver-local board URLs and normal protected command dispatch.
   Publish Mario Kart standings and real race spectators without viewer login at

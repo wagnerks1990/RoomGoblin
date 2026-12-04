@@ -73,7 +73,7 @@
   };
   ws.onclose=()=>{if(socket!==ws)return;socket=null;if(cfg.teacher)identity=null;clearInterval(ping);ping=null;active=false;waiting=false;retryAt=Date.now()+5000;say('Race connection closed. Automatically waiting for the next open heat. Solo play remains available.');receive({t:'error',message:'Waiting for the next classroom heat. Solo play is available.'});};
   ws.onerror=()=>say('RoomGoblin connection failed. Solo play remains available.');
-  channel={send(m){if(socket===ws&&ws.readyState===1)ws.send(JSON.stringify(m));},close(){if(socket===ws)stop();}};return channel;
+  channel={send(m){if(socket===ws&&ws.readyState===1)ws.send(JSON.stringify(m));},close(){if(socket!==ws)return;intent++;automatic=false;waiting=false;selected=null;stop('You left multiplayer. CPU and solo play stay local until you choose multiplayer again.');}};return channel;
  }};
  // Leaving the visible race is explicit DNF; never freeze one peer inside a heat.
  const originalPause=pause;pause=function(){intent++;if(active){automatic=false;stop('You left the race to open an activity screen. Choose Classroom races to reconnect.');}originalPause();};

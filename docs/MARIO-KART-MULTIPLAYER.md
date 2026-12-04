@@ -16,6 +16,12 @@ connected available drivers, race counts, finishes, wins, podiums, DNFs and best
 times. The page refreshes every three seconds without replacing event-setup drafts.
 All monitoring APIs recheck class ownership and teacher capability.
 
+In the multiplayer waiting lobby, Enter selects the game's local CPU race. This
+intentionally leaves the private relay and disables automatic matchmaking so the
+CPU race can continue. Choose **Play multiplayer** again to reconnect, or open
+**Classroom races & leaderboard** and join a heat. CPU races do not report
+multiplayer finishes or grades. The teacher play window follows the same rule.
+
 ### Standings, live game and display selection (development)
 
 Public viewing starts at `/mariokart`. It lists at most 100 explicitly published,
