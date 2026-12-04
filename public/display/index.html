@@ -308,6 +308,12 @@ function renderMedia(m){
   if(preview&&(m?.type==='protected-preview'||m?.type==='video')){clearMediaPlayback();const box=document.createElement('div');box.dataset.previewMediaPlaceholder='1';box.style.cssText='font-size:72px;text-align:center;padding:80px;line-height:1.2';box.textContent=m?.type==='video'?'Video active on physical display':(m.label||'Protected live content is active on this display');media.appendChild(box);return}
   if(m?.type==='web'&&m.leaderboard){try{m={...m,url:new URL(RoomGoblinLeaderboard.pathFor(m.leaderboard),location.origin).href};}catch{badge.textContent=`${id} rejected invalid leaderboard`;return}}
   let authorizedUrl='',sourceUrl='';if(m?.url){try{authorizedUrl=authorizeAssetUrl(m.url);sourceUrl=authorizeMediaUrl(m.url,location.origin)}catch{badge.textContent=`${id} rejected invalid media URL`;return}}
+  // Replayed state after a socket reconnect must not reload an unchanged live board.
+  if(m?.type==='web'&&m.leaderboard&&activeWebFrame&&activeWebSpec?.leaderboard&&activeWebSpec.url===authorizedUrl){
+    const audioChanged=activeWebSpec.muted!==m.muted||activeWebSpec.volume!==m.volume||activeWebSpec.forceAudio!==m.forceAudio;
+    activeWebSpec={...activeWebSpec,...m,url:authorizedUrl};activeWebFrame.style.objectFit=m.fit||'contain';activeWebFrame.style.opacity=String(m.opacity??1);
+    if(audioChanged)scheduleWebAudioRecovery();return;
+  }
   if(m?.type==='video'&&activeMediaSession?.video&&activeMediaSession.spec?.sessionId&&m.sessionId===activeMediaSession.spec.sessionId&&sourceUrl===activeMediaSession.spec.sourceUrl){activeMediaSession.spec={...activeMediaSession.spec,...m,authorizedUrl,sourceUrl};configureVideoSession(activeMediaSession.video,activeMediaSession.spec);if(activeMediaSession.video.error)renewVideoAccess(activeMediaSession.video);return}
   clearMediaPlayback();if(!authorizedUrl)return;let n;
   if(m.type==='image'){
