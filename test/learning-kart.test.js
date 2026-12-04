@@ -168,3 +168,22 @@ test('writer freeze blocks stale reconnect replacement and internal relay errors
  const original=f.learning.kart.authorize;f.learning.kart.authorize=()=>{throw Error('SYNTHETIC_PRIVATE_STORAGE_DETAIL');};
  const bad=await f.socket(token,event);const error=await f.wait(bad,'error');assert.equal(error.status,500);assert(!error.message.includes('SYNTHETIC_PRIVATE_STORAGE_DETAIL'));f.learning.kart.authorize=original;
 });
+
+test('a shared-school burst admits 24 distinct learners with four racers and 20 FIFO queue entries',async t=>{
+ const f=await setup(t),event=await f.create({seats:4}),tokens=Array.from({length:24},()=>crypto.randomBytes(32).toString('hex'));
+ const origin='http://127.0.0.1:'+f.gateway.address().port,path='/api/v1/learning/direct/activities/'+f.activityId;
+ const headers={Host:'students.example.test','X-Forwarded-Proto':'https','CF-Connecting-IP':'198.51.100.7',Origin:'https://schoology.example.test',Connection:'close','X-RoomGoblin-Learning':'1','Content-Type':'application/json'};
+ const fetch=async(url,options={})=>new Promise((resolve,reject)=>{const req=require('node:http').request(url,{method:options.method||'GET',headers:options.headers},res=>{let data='';res.on('data',chunk=>data+=chunk);res.on('end',()=>resolve({status:res.statusCode,headers:{get:key=>res.headers[key.toLowerCase()]},json:async()=>JSON.parse(data)}));});req.on('error',reject);req.end(options.body);});
+ const preflight=await fetch(origin+path+'/enroll',{method:'OPTIONS',headers:{...headers,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type,x-roomgoblin-learning'}});assert.equal(preflight.status,204);assert.equal(preflight.headers.get('access-control-allow-origin'),'*');
+ const responses=await Promise.all(tokens.map((token,i)=>fetch(origin+path+'/enroll',{method:'POST',headers:{...headers,Authorization:'RoomGoblin-Assignment '+f.store.getSecret(f.learning.direct.key(f.activityId))},body:JSON.stringify({participantToken:token,reportedId:'synthetic-burst-'+i,name:'Driver '+i})})));
+ for(const response of responses){assert.equal(response.status,200);assert.equal(response.headers.get('access-control-allow-origin'),'*');await response.json();}
+ const listings=await Promise.all(tokens.map(token=>fetch(origin+path+'/kart/events',{headers:{...headers,Authorization:'Bearer '+token}})));
+ for(const response of listings){assert.equal(response.status,200);assert.equal((await response.json()).events[0].seats,4);}
+ const sockets=await Promise.all(tokens.map(token=>f.socket(token,event)));
+ for(let i=0;i<1000&&(f.learning.kart.queues.get(event)?.length||0)<20;i++)await new Promise(r=>setTimeout(r,5));
+ assert.equal(f.learning.kart.rooms.get(event).members.size,4);assert.equal(f.learning.kart.queues.get(event).length,20);
+ assert.equal(new Set(f.learning.kart.queues.get(event).map(m=>m.userId)).size,20);
+ const racers=[...f.learning.kart.rooms.get(event).members.values()].map(m=>sockets[tokens.indexOf(m.token)]);assert.equal(racers.length,4);for(const ws of racers)await f.wait(ws,'start');
+ for(const ws of racers)send(ws,{t:'ready'});for(const ws of racers){await f.wait(ws,'mesh');send(ws,{t:'data',msg:{t:'ready'}});}for(const ws of racers)assert.equal((await f.wait(ws,'data')).msg.t,'go');
+ assert.equal(f.learning.kart.heat(event).status,'racing');assert.equal(f.learning.db.prepare('SELECT COUNT(*) n FROM learning_direct_participants WHERE activity_id=?').get(f.activityId).n,24);
+});
