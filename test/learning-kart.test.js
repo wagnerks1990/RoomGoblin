@@ -100,3 +100,71 @@ test('Schoology surname-first names expose only given name in room aliases',asyn
  const f=await setup(t),event=await f.create(),ws=await f.socket(await f.enroll('PRIVATE-SURNAME, Given Middle'),event);
  const room=await f.wait(ws,'room');assert.equal(room.players[0].name,'Given · P1');assert(!JSON.stringify(f.learning.kart.list(f.admin,f.activityId,true)).includes('PRIVATE-SURNAME'));
 });
+
+test('stale queued reconnect retains FIFO position while healthy duplicate connections stay denied',async t=>{
+ const f=await setup(t),event=await f.create(),racers=await ready(f,event);clearInterval(f.learning.kart.timer);
+ const token=await f.enroll('Queued One'),old=await f.socket(token,event);await f.wait(old,'queued');
+ const second=await f.socket(await f.enroll('Queued Two'),event);await f.wait(second,'queued');
+ const queue=f.learning.kart.queues.get(event),entry=queue[0].connectionId;queue[0].last-=16000;
+ const replacement=await f.socket(token,event);assert.equal((await f.wait(replacement,'queued')).position,1);
+ assert.equal(f.learning.kart.queues.get(event)[0].connectionId,entry);assert.equal(f.learning.kart.queues.get(event).length,2);
+ await new Promise(r=>setTimeout(r,20));assert.equal(f.learning.kart.queues.get(event).length,2);
+ const duplicate=await f.socket(token,event);const error=await f.wait(duplicate,'error');assert.match(error.message,/Already connected/);
+ assert.equal(f.learning.kart.queues.get(event)[0].ws.readyState,1);assert.equal(racers.length,2);
+});
+test('stale bench reconnect preserves teacher removal rather than silently entering the queue',async t=>{
+ const f=await setup(t),event=await f.create();await ready(f,event);clearInterval(f.learning.kart.timer);
+ const token=await f.enroll(),old=await f.socket(token,event);await f.wait(old,'queued');
+ const member=f.learning.kart.queues.get(event)[0];f.learning.kart.portal.queueEdit(f.admin,f.activityId,event,{action:'remove',entryId:member.connectionId});await f.wait(old,'bench');member.last-=16000;
+ const replacement=await f.socket(token,event);await f.wait(replacement,'bench');
+ assert.equal(f.learning.kart.portal.bench.get(event)[0].connectionId,member.connectionId);assert.equal(f.learning.kart.queues.get(event).length,0);
+ await new Promise(r=>setTimeout(r,20));assert.equal(f.learning.kart.portal.bench.get(event).length,1);
+});
+test('a stale racing connection becomes DNF and rejoins the queue without replacing a live grid seat',async t=>{
+ const f=await setup(t),event=await f.create({seats:4});await ready(f,event,4);clearInterval(f.learning.kart.timer);
+ const room=f.learning.kart.rooms.get(event),member=[...room.members.values()][0],token=member.token;member.last-=16000;
+ const replacement=await f.socket(token,event);assert.equal((await f.wait(replacement,'queued')).position,1);
+ assert.equal(f.learning.kart.rooms.get(event).id,room.id);assert.equal(room.members.size,3);assert.equal(f.learning.kart.heat(event).seats.find(s=>s.seat===member.seat).status,'dnf');
+});
+test('disconnecting the last unfinished racer completes the remaining finished grid and promotes the queue',async t=>{
+ const f=await setup(t),event=await f.create({seats:4}),racers=await ready(f,event,4);clearInterval(f.learning.kart.timer);let now=Date.now()+20000;f.learning.kart.clock=()=>now;
+ const queued=await f.socket(await f.enroll('Next Driver'),event);await f.wait(queued,'queued');const old=f.learning.kart.heat(event).id;
+ for(const ws of racers.slice(0,3)){for(const c of [0,1,2,3])send(ws,pose(c));send(ws,pose(3,18));}
+ for(let i=0;i<100&&![...f.learning.kart.rooms.get(event).members.values()].slice(0,3).every(m=>m.done);i++)await new Promise(r=>setTimeout(r,5));
+ racers[3].terminate();const ended=await f.wait(racers[0],'ended');assert.equal(ended.status,'finished');await f.wait(queued,'room');
+ assert.notEqual(f.learning.kart.heat(event).id,old);assert.equal(f.learning.kart.board(event).length,3);assert.equal(f.learning.kart.heat(event).status,'lobby');
+});
+test('readiness is phase-ordered and duplicate acknowledgements cannot restart or disconnect a running heat',async t=>{
+ const f=await setup(t),event=await f.create(),a=await f.socket(await f.enroll(),event);await f.wait(a,'room');const b=await f.socket(await f.enroll(),event);await f.wait(b,'start');await f.wait(a,'start');
+ send(a,{t:'data',msg:{t:'ready'}});send(b,{t:'data',msg:{t:'ready'}});await new Promise(r=>setTimeout(r,25));assert.equal(f.learning.kart.heat(event).status,'loading');
+ for(const ws of [a,b])send(ws,{t:'ready'});for(const ws of [a,b])await f.wait(ws,'mesh');
+ send(a,{t:'ready'});send(b,{t:'ready'});await new Promise(r=>setTimeout(r,20));assert(!a.messages.some(m=>m.t==='mesh'));assert(!b.messages.some(m=>m.t==='mesh'));
+ for(const ws of [a,b])send(ws,{t:'data',msg:{t:'ready'}});for(const ws of [a,b])await f.wait(ws,'data');
+ for(const ws of [a,b]){send(ws,{t:'ready'});send(ws,{t:'data',msg:{t:'ready'}});}await new Promise(r=>setTimeout(r,25));
+ assert.equal(f.learning.kart.heat(event).status,'racing');assert.equal(a.readyState,1);assert.equal(b.readyState,1);assert(!a.messages.some(m=>m.t==='error'));
+});
+
+test('a driver leaving during loading invalidates the announced grid and promotes waiting drivers into a new heat',async t=>{
+ const f=await setup(t),event=await f.create({seats:4}),racers=[];
+ for(let i=0;i<4;i++){const ws=await f.socket(await f.enroll(),event);await f.wait(ws,'room');racers.push(ws);}
+ for(const ws of racers)await f.wait(ws,'start');const old=f.learning.kart.heat(event).id;
+ const next=await f.socket(await f.enroll(),event);await f.wait(next,'queued');racers[0].terminate();
+ assert.equal((await f.wait(racers[1],'ended')).status,'aborted');await f.wait(next,'room');assert.notEqual(f.learning.kart.heat(event).id,old);
+ assert.equal(f.learning.kart.board(event).length,0);assert.equal(f.learning.kart.heat(event).seats.length,1);
+});
+test('revoked private credentials cannot take over a stale queued membership',async t=>{
+ const f=await setup(t),event=await f.create();await ready(f,event);clearInterval(f.learning.kart.timer);
+ const token=await f.enroll(),old=await f.socket(token,event);await f.wait(old,'queued');const member=f.learning.kart.queues.get(event)[0];member.last-=16000;
+ f.learning.db.prepare('UPDATE learning_direct_participants SET revoked=1 WHERE user_id=?').run(member.userId);
+ const rejected=await f.socket(token,event);assert.equal((await f.wait(rejected,'error')).status,401);
+ assert.equal(f.learning.kart.queues.get(event)[0],member);assert.equal(member.ws.readyState,1);
+ f.learning.kart.tick();await new Promise(r=>setTimeout(r,25));assert.equal(f.learning.kart.queues.get(event).length,0);
+});
+
+test('writer freeze blocks stale reconnect replacement and internal relay errors stay generic',async t=>{
+ const f=await setup(t),event=await f.create();await ready(f,event);clearInterval(f.learning.kart.timer);
+ const token=await f.enroll(),old=await f.socket(token,event);await f.wait(old,'queued');const member=f.learning.kart.queues.get(event)[0];member.last-=16000;
+ f.freeze(true);await assert.rejects(f.socket(token,event),/404/);assert.equal(f.learning.kart.queues.get(event)[0],member);f.freeze(false);
+ const original=f.learning.kart.authorize;f.learning.kart.authorize=()=>{throw Error('SYNTHETIC_PRIVATE_STORAGE_DETAIL');};
+ const bad=await f.socket(token,event);const error=await f.wait(bad,'error');assert.equal(error.status,500);assert(!error.message.includes('SYNTHETIC_PRIVATE_STORAGE_DETAIL'));f.learning.kart.authorize=original;
+});

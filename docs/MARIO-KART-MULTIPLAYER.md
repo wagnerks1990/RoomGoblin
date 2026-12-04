@@ -16,6 +16,24 @@ connected available drivers, race counts, finishes, wins, podiums, DNFs and best
 times. The page refreshes every three seconds without replacing event-setup drafts.
 All monitoring APIs recheck class ownership and teacher capability.
 
+Backend reconnect admission first reauthorizes the exact private bearer and event.
+A healthy connection remains exclusive. If its previous connection is already
+closed/disconnected or has exceeded the existing 15-second heartbeat budget,
+a reconnect can replace it. A still-retained queue/available-player entry keeps
+its FIFO position and teacher entry ID; a teacher-benched learner stays benched.
+A stale racing seat becomes a disconnect/DNF and the new connection queues rather
+than entering the active grid. No reported name or learner ID permits takeover.
+
+Readiness has two ordered, idempotent phases: all drivers load, one mesh signal is
+sent, then all mesh acknowledgements permit GO. Duplicated acknowledgements do not
+restart a race or disconnect its drivers. Leaving during loading invalidates the
+announced grid and aborts that unstarted heat; queued drivers enter a fresh grid.
+If the last unfinished racer leaves a running heat with at least two finished
+racers remaining, their recorded finishes close the heat and release the queue.
+The existing below-two-driver abort rule and no-result aborted heats remain.
+Expected relay rejections include a bounded public-safe status/message; internal
+storage or application failures retain a generic response.
+
 Student multiplayer retries transient fetch/timeout failures with one connection
 attempt in flight, bounded exponential backoff and jitter. Retry-After is honored
 up to two minutes. Offline launches wait for the browser's online event. Transient

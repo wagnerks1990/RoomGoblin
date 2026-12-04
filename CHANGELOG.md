@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Reauthorize stale kart reconnects without displacing healthy sessions or losing
+  a retained FIFO/teacher-bench entry. Make readiness phase-ordered/idempotent,
+  reset invalidated loading grids and release the queue when the last unfinished
+  driver leaves a completed remaining grid. Report safe relay rejection reasons.
+
 - Retry student kart fetch/relay failures with bounded backoff, jitter, online
   recovery and saved-bearer reuse. Add an explicit next-heat queue action and
   prominent queue position without changing authentication or FIFO ownership.
