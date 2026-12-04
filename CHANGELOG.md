@@ -5,6 +5,26 @@
 
 ## Unreleased
 
+- Reauthorize stale kart reconnects without displacing healthy sessions or losing
+  a retained FIFO/teacher-bench entry. Make readiness phase-ordered/idempotent,
+  reset invalidated loading grids and release the queue when the last unfinished
+  driver leaves a completed remaining grid. Report safe relay rejection reasons.
+
+- Retry student kart fetch/relay failures with bounded backoff, jitter, online
+  recovery and saved-bearer reuse. Add an explicit next-heat queue action and
+  prominent queue position without changing authentication or FIFO ownership.
+
+- Keep student Mario Kart multiplayer enrollment on a visible connection screen
+  instead of implicitly opening solo. Surface LMS-save errors in the panel and
+  tolerate blocked browser character preferences without changing authorization.
+
+- Keep Mario Kart display viewers loaded across transient polling failures and
+  unchanged receiver state replays. Use one TV camera, 30 fps rendering and bounded
+  reconnect backoff, while immediately clearing denied/revoked public views.
+
+- Stop automatic Mario Kart rematching when Enter intentionally leaves the lobby
+  for a local CPU race, preventing the parent from reloading the game into waiting.
+
 - Add a shared Send to displays picker for chess and Mario Kart leaderboards,
   using receiver-local board URLs and normal protected command dispatch.
   Publish Mario Kart standings and real race spectators without viewer login at

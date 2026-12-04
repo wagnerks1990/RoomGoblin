@@ -29,6 +29,8 @@ test('the actual receiver resolves board commands locally while unrelated sites 
  vm.runInContext(source.slice(start,end),context);
  context.renderMedia({type:'web',url:'https://remote.example/mariokart',leaderboard:{kind:'mariokart',event,view:'live'},localDirect:true,muted:true,volume:0});
  assert.equal(frames[0].src,'http://receiver.local:3000/mariokart?event='+event+'&view=live&display=1');assert.equal(frames[0].attrs.sandbox,undefined);
+ context.renderMedia({type:'web',url:'https://remote.example/mariokart',leaderboard:{kind:'mariokart',event,view:'live'},localDirect:true,muted:true,volume:0,opacity:0.9});
+ assert.equal(frames.length,1,'Replayed live-board state retains the existing iframe');assert.equal(frames[0].style.opacity,'0.9');
  context.renderMedia({type:'web',url:'https://remote.example/chess/leaderboard',leaderboard:{kind:'chess'}});assert.equal(frames[1].src,'http://receiver.local:3000/chess/leaderboard');
  context.renderMedia({type:'web',url:'https://unrelated.example/'});assert.equal(frames[2].attrs.sandbox,'allow-scripts allow-forms allow-presentation');
  context.renderMedia({type:'web',url:'https://remote.example/',leaderboard:{kind:'chess',path:'/controller/'}});assert.equal(frames.length,3);assert.match(context.badge.textContent,/rejected invalid leaderboard/);

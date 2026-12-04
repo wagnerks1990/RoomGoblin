@@ -16,6 +16,53 @@ connected available drivers, race counts, finishes, wins, podiums, DNFs and best
 times. The page refreshes every three seconds without replacing event-setup drafts.
 All monitoring APIs recheck class ownership and teacher capability.
 
+Backend reconnect admission first reauthorizes the exact private bearer and event.
+A healthy connection remains exclusive. If its previous connection is already
+closed/disconnected or has exceeded the existing 15-second heartbeat budget,
+a reconnect can replace it. A still-retained queue/available-player entry keeps
+its FIFO position and teacher entry ID; a teacher-benched learner stays benched.
+A stale racing seat becomes a disconnect/DNF and the new connection queues rather
+than entering the active grid. No reported name or learner ID permits takeover.
+
+Readiness has two ordered, idempotent phases: all drivers load, one mesh signal is
+sent, then all mesh acknowledgements permit GO. Duplicated acknowledgements do not
+restart a race or disconnect its drivers. Leaving during loading invalidates the
+announced grid and aborts that unstarted heat; queued drivers enter a fresh grid.
+If the last unfinished racer leaves a running heat with at least two finished
+racers remaining, their recorded finishes close the heat and release the queue.
+The existing below-two-driver abort rule and no-result aborted heats remain.
+Expected relay rejections include a bounded public-safe status/message; internal
+storage or application failures retain a generic response.
+
+Student multiplayer retries transient fetch/timeout failures with one connection
+attempt in flight, bounded exponential backoff and jitter. Retry-After is honored
+up to two minutes. Offline launches wait for the browser's online event. Transient
+failures retain the saved private bearer; authentication rejection still requires
+fresh authorization and never claims another learner. Network/filter failures and
+unreadable proxy responses are reported in the visible connection panel. Explicit
+solo selection cancels retry intent; late responses cannot undo that choice.
+
+**Join race / queue for next heat** is available from the standalone dashboard,
+including after solo practice. Extra connected drivers receive their queue
+position on the game surface and are promoted automatically in FIFO order when a
+new heat opens. Repeated Join clicks do not disconnect an already queued learner.
+Keep the activity open and visible; leaving a live race still disconnects it.
+
+Multiplayer launch holds the connection screen until the selected classroom game
+is ready to load. It never opens solo as an implicit fallback during enrollment.
+LMS-save/network errors appear in the launch panel as well as the dashboard, with
+explicit retry and solo choices. Blocked presentation storage defaults the driver
+to Mario and does not prevent joining. A failed LMS credential save still blocks
+enrollment; the package never bypasses private-credential persistence.
+Existing uploaded SCORM ZIPs contain their own launcher/client and need replacement
+with the updated configured package; a Hub update alone does not replace LMS files.
+
+In the multiplayer waiting lobby, Enter selects the game's local CPU race. This
+intentionally leaves the private relay and disables automatic matchmaking so the
+CPU race can continue. Choose **Play multiplayer** again to reconnect, or open
+**Classroom races & leaderboard** and join a heat. CPU races do not report
+multiplayer finishes or grades. The teacher play window follows the same rule.
+
 ### Standings, live game and display selection (development)
 
 Public viewing starts at `/mariokart`. It lists at most 100 explicitly published,
@@ -42,9 +89,23 @@ receiver's cross-origin opaque iframe sandbox. Native teacher pages keep their
 existing frame/authentication boundaries. Public viewers never receive cookies,
 teacher tickets or participant bearers from the board APIs.
 
+The TV live view uses one full-size race camera and batches rendering at 30 fps,
+while retaining the poses of all drivers. This reduces scene draws from two/four
+split views to one. Unchanged standings do not rebuild their DOM. A receiver
+state replay for the same board preserves its existing iframe; changing the event
+or view still replaces it. These are renderer limits, not measured TV frame rates.
+
+Temporary sample failures retry in place with 0.5–4 second backoff instead of
+reloading the game assets. An opaque reconnect cover hides race graphics after
+eight seconds without fresh data and reduces drawing to 1 fps until recovery.
+Confirmed publication/permission denial or pause clears the viewer immediately.
+A separate transient standings failure cannot restart a healthy live renderer;
+stale standings clear after 15 seconds. Unpublishing still clears both projections.
+Physical TV acceptance remains required, especially on lower-powered receivers.
+
 Live graphics use the matching reviewed game build with a standalone read-only
 adapter. Four-seat poses and at most 32 recent item events are sampled every
-250 ms with one request at a time and an eight-second deadline. New viewers skip
+150 ms after the prior response, with one request at a time and an eight-second deadline. New viewers skip
 historical item events. Every sample and game asset request rechecks publication,
 event enablement, assignment closure and publishing-owner access; paused events
 stop the live sample. No socket authentication, player seat, enrollment or write

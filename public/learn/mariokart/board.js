@@ -7,13 +7,13 @@
  const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
  const courses={luigi:'Luigi Raceway',moomoo:'Moo Moo Farm',koopa:'Koopa Troopa Beach',kalimari:'Kalimari Desert',toad:'Toad’s Turnpike',frappe:'Frappe Snowland',choco:'Choco Mountain',mario:'Mario Raceway',wario:'Wario Stadium',sherbet:'Sherbet Land',royal:'Royal Raceway',bowser:'Bowser’s Castle',dk:'D.K.’s Jungle Parkway',yoshi:'Yoshi Valley',banshee:'Banshee Boardwalk',rainbow:'Rainbow Road'};
  const time=ms=>ms==null?'—':(ms/1000).toFixed(3)+'s';
- let busy=false,heat=null,stopped=false,watchId=0,boardPage=0,lastValue=null;
+ let busy=false,heat=null,stopped=false,watchId=0,boardPage=0,lastValue=null,lastSuccess=0,renderSignature='';
  let catalogSignature='';
  $('choose-board').onsubmit=event=>{event.preventDefault();location.assign('/mariokart?'+new URLSearchParams({event:$('race-event').value,...($('race-view').value==='live'?{view:'live'}:{})}));};
  document.body.classList.toggle('with-live',liveView);$('live-panel').hidden=!liveView;
  function clearLive(){watchId++;heat=null;$('live-game').removeAttribute('src');$('live-game').hidden=true;}
  function render(value){
-  lastValue=value;const {event,stats,live}=value;
+  lastValue=value;syncLive(value);const signature=JSON.stringify([value,boardPage]);if(signature===renderSignature)return;renderSignature=signature;const {event,stats,live}=value;
   $('title').textContent=event.title;$('course').textContent=(courses[event.course]||event.course)+' · '+event.cc+'cc · MARIO KART 64';
   const counts=[['On the grid',live.players.length],['Next heat',live.queued],['Available online',live.available],['Recorded finishes',stats.reduce((n,s)=>n+s.finishes,0)]];
   $('totals').replaceChildren(...counts.map(([label,value])=>{const box=node('div',undefined,'total');box.append(node('strong',value),node('span',label));return box;}));
@@ -27,6 +27,8 @@
   $('board').replaceChildren(stats.length?table:node('p','No recorded heats yet. The first completed heat starts the standings.','empty'));
   $('heat-status').textContent=live.status.toUpperCase();
   $('drivers').replaceChildren(...(live.players.length?live.players.map(m=>{const card=node('div',undefined,'driver');card.append(node('strong',m.alias),node('span','Seat '+m.seat+' · '+(m.character||'Driver')));return card;}):[node('p','Waiting for drivers to join multiplayer.','empty')]));
+ }
+ function syncLive(value){const {event,live}=value;
   if(liveView){
    if(live.status==='racing'&&live.heatId){
     $('live-status').textContent='Read-only game spectator · follows each new heat automatically';
@@ -48,10 +50,10 @@
    if(!uuid.test(id||''))throw Error('Open a board link from the teacher race desk.');
    const url='/api/v1/mariokart/leaderboard/'+id;
    const response=await fetch(url,{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(12000)}),result=await response.json();
-   if(!response.ok)throw Error(result.error||'Standings unavailable.');
+   if(!response.ok)throw Object.assign(Error(result.error||'Standings unavailable.'),{status:response.status});
    const value=result;
-   if(stopped)return;render(value);$('status').textContent='Connected · updated '+new Date().toLocaleTimeString();
-  }catch(error){if(!id){catalogSignature='';$('race-event').replaceChildren();$('open-board').disabled=true;}clearLive();for(const key of ['board','podium','drivers','totals'])$(key).replaceChildren();$('title').textContent='Standings unavailable';$('course').textContent='';$('heat-status').textContent='UNAVAILABLE';$('status').textContent=error.message;$('live-status').textContent='Live game unavailable. Waiting to reconnect.';}
+   if(stopped)return;lastSuccess=performance.now();render(value);$('status').textContent='Connected · updated '+new Date().toLocaleTimeString();
+  }catch(error){const transient=![400,401,403,404,409,410,423].includes(error.status),preserveLive=liveView&&transient&&$('live-game').getAttribute('src');if(id&&lastValue&&transient&&performance.now()-lastSuccess<15000){$('status').textContent='Connection interrupted · retrying standings…';return;}lastValue=null;renderSignature='';if(!id){catalogSignature='';$('race-event').replaceChildren();$('open-board').disabled=true;}if(!preserveLive)clearLive();for(const key of ['board','podium','drivers','totals'])$(key).replaceChildren();$('title').textContent='Standings unavailable';$('course').textContent='';$('heat-status').textContent='UNAVAILABLE';$('status').textContent=error.message;$('live-status').textContent='Live game unavailable. Waiting to reconnect.';}
   finally{busy=false;}
  }
  addEventListener('message',message=>{if((message.origin===location.origin||message.origin==='null'&&window.origin==='null')&&message.source===$('live-game').contentWindow&&message.data?.type==='kart-watch-stopped'&&message.data.watchId===String(watchId))heat=null;});

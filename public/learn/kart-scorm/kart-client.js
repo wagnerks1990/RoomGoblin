@@ -5,16 +5,22 @@
  button.id='classroom-race';button.textContent='Classroom races & leaderboard';button.type='button';
  document.querySelector('.dashboard .buttons').append(button);board.id='kart-board';document.querySelector('.dashboard').append(board);
  const solo=document.createElement('button');solo.type='button';solo.id='kart-solo';solo.textContent='Return to solo play';document.querySelector('.dashboard .buttons').append(solo);
- let identity=null,selected=null,channel=null,socket=null,ping=null,active=false,automatic=true,busy=false,waiting=false,retryAt=0,lastLearner='',intent=0;
- const say=s=>{board.textContent=s;document.querySelector('#lms-status').textContent=s;};
+ let identity=null,selected=null,channel=null,socket=null,ping=null,active=false,automatic=true,busy=false,waiting=false,retryAt=0,lastLearner='',intent=0,failures=0;
+ const say=s=>{board.textContent=s;document.querySelector('#lms-status').textContent=s;const connection=document.querySelector('#connection-status');if(connection)connection.textContent=s;};
  const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
  function configured(){try{const u=new URL(cfg.origin);return cfg.build==='mk64js-v0.0.17-rg1'&&u.origin===cfg.origin&&(u.protocol==='https:'||u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname))&&/^[a-f0-9-]{36}$/.test(cfg.activityId)&&(cfg.teacher===true||/^[a-f0-9]{64}$/.test(cfg.enrollmentKey));}catch{return false;}}
  function learner(){return String(call('LMSGetValue','cmi.core.student_id')||'');}
+ function retryDelay(error){const wait=Math.min(30000,2000*2**Math.min(failures++,4))+Math.floor(Math.random()*1000);return Math.max(wait,Math.min(120000,Math.max(0,error?.retryAfter||0)));}
  async function request(suffix,body,assignment=false){
-  if(cfg.teacher){const url='/api/v1/learning/teacher/activities/'+cfg.activityId+(suffix==='/kart/events'&&body?'/kart/default-event':suffix);const r=await fetch(url,{method:body===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-RoomGoblin-Learning':'1'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});const value=await r.json();if(!r.ok)throw Error(value.error||'Teacher connection failed.');return value;}
-  const response=await fetch(cfg.origin+'/api/v1/learning/direct/activities/'+cfg.activityId+suffix,{method:body===undefined?'GET':'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json','X-RoomGoblin-Learning':'1',Authorization:assignment?'RoomGoblin-Assignment '+cfg.enrollmentKey:'Bearer '+identity.participantToken},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
-  const result=await response.json();if(!response.ok)throw Error(result.error||'RoomGoblin is unavailable. Solo play is still available.');return result;
+  const url=cfg.teacher?'/api/v1/learning/teacher/activities/'+cfg.activityId+(suffix==='/kart/events'&&body?'/kart/default-event':suffix):cfg.origin+'/api/v1/learning/direct/activities/'+cfg.activityId+suffix;
+  let response;
+  try{response=await fetch(url,{method:body===undefined?'GET':'POST',credentials:cfg.teacher?'same-origin':'omit',cache:'no-store',headers:{'Content-Type':'application/json','X-RoomGoblin-Learning':'1',...(!cfg.teacher?{Authorization:assignment?'RoomGoblin-Assignment '+cfg.enrollmentKey:'Bearer '+identity.participantToken}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(15000)});}
+  catch(error){throw Object.assign(Error(error.name==='AbortError'||error.name==='TimeoutError'?'RoomGoblin took too long to respond.':'Cannot reach RoomGoblin from this device. Check the connection or school web filter.'),{transient:true});}
+  let result;try{result=await response.json();}catch{throw Object.assign(Error('RoomGoblin returned an unreadable response (HTTP '+response.status+'). A network sign-in or web filter may be blocking it.'),{status:response.status});}
+  if(!response.ok)throw Object.assign(Error(result.error||'RoomGoblin is temporarily unavailable.'),{status:response.status,retryAfter:Number(response.headers?.get('Retry-After'))*1000||0});
+  return result;
  }
+
  async function enroll(){
   if(mode!=='graded'||!canContinuePlaying())throw Error('Choose Play multiplayer to join a classroom race.');
   if(finished)throw Error('Relaunch the completed activity to connect. The LMS session has ended. Solo play is still available.');
@@ -47,33 +53,37 @@
    if(!result.events.length)board.append(text('p','Your teacher has not created a race event yet.'));
   }catch(error){if(owner===intent)say(error.message);}
  }
- function join(event,char){automatic=true;selected={...event,char};waiting=true;continuePlaying();$('#game').src='game/index.html?track='+event.course+'&cc='+event.cc+'&mode=vs&players='+event.seats+'&char='+char+'&graphics=240&3d=2d&jump=jump';say('Automatically joining '+event.title+'. Drivers connect and full heats start automatically.');}
+ function join(event,char){automatic=true;selected={...event,char};waiting=true;$('#game').src='game/index.html?track='+event.course+'&cc='+event.cc+'&mode=vs&players='+event.seats+'&char='+char+'&graphics=240&3d=2d&jump=jump';continuePlaying();say('Automatically joining '+event.title+'. Drivers connect and full heats start automatically.');}
  async function autoMatch(){
   if(!automatic||busy||active||waiting||document.hidden||Date.now()<retryAt||mode!=='graded'||!canContinuePlaying()||finished||!configured())return;
+  if(window.navigator?.onLine===false){say('This device is offline. Multiplayer will reconnect when the connection returns.');return;}
   const owner=intent,valid=()=>owner===intent&&automatic&&!document.hidden&&canContinuePlaying()&&!finished;
-  busy=true;try{await enroll();if(!valid())return;let result=await request('/kart/events');if(!valid())return;if(!result.events.length){await request('/kart/events',{});result=await request('/kart/events');}if(!valid())return;const event=result.events.find(e=>e.enabled&&(!cfg.eventId||e.id===cfg.eventId));
-   if(event)join(event,localStorage.getItem('mk64char')||'mario');else{continuePlaying();say('Connected to RoomGoblin. Waiting for an open classroom heat; solo play is available.');}
-  }catch(error){if(valid()){say(error.message+' Solo play remains available.');retryAt=Date.now()+15000;identity=null;}}finally{busy=false;}
+  busy=true;try{say('Connecting to RoomGoblin multiplayer…');await enroll();if(!valid())return;let result=await request('/kart/events');if(!valid())return;if(!result.events.length){await request('/kart/events',{});result=await request('/kart/events');}if(!valid())return;const event=result.events.find(e=>e.enabled&&(!cfg.eventId||e.id===cfg.eventId));
+   let character='mario';try{character=localStorage.getItem('mk64char')||character;}catch{}
+   if(event)join(event,character);else{continuePlaying();say('Connected to RoomGoblin. Waiting for an open classroom heat; solo play is available.');}
+  }catch(error){if(valid()){const delay=retryDelay(error);retryAt=Date.now()+delay;if([401,403].includes(error.status))identity=null;say(error.message+' Retrying multiplayer in '+Math.ceil(delay/1000)+' seconds. You can retry now or explicitly choose solo.');}}finally{busy=false;}
  }
  button.onclick=()=>{intent++;automatic=false;waiting=false;showRaces();};
- solo.onclick=()=>{if(!canContinuePlaying()){say('Choose Play multiplayer or Play solo to begin.');return;}intent++;automatic=false;waiting=false;stop('Solo play selected. No grade is sent.');selected=null;continuePlaying();$('#game').src='game/index.html?graphics=240&3d=2d';};
+ solo.onclick=()=>{if(!canContinuePlaying()){say('Choose Play multiplayer or Play solo to begin.');return;}intent++;automatic=false;waiting=false;stop('Solo play selected. No grade is sent.');selected=null;$('#game').src='game/index.html?graphics=240&3d=2d';continuePlaying();};
+ addEventListener('online',()=>{if(!automatic)return;retryAt=0;autoMatch();});
  const matchTimer=setInterval(autoMatch,3000);
- window.RoomGoblinKart={get active(){return active;},match(){intent++;automatic=true;retryAt=0;if(!configured()){say('Multiplayer requires a RoomGoblin connection file. This template can play solo.');return;}autoMatch();},stop,open(options,receive){
+ window.RoomGoblinKart={get active(){return active;},match(){if(active){say('You are already connected to a race or its next-heat queue. Keep this page open.');return;}intent++;automatic=true;retryAt=0;failures=0;if(!configured()){say('Multiplayer requires a RoomGoblin connection file. This template can play solo.');return;}autoMatch();},stop,open(options,receive){
   if(!selected||!identity||mode!=='graded'||!canContinuePlaying()||options.course!==selected.course||options.mode!=='vs')throw Error('Private race selection required.');
   stop();active=true;waiting=false;
   const url=new URL(cfg.origin);url.protocol=url.protocol==='https:'?'wss:':'ws:';url.pathname='/api/v1/learning/direct/activities/'+cfg.activityId+'/kart/socket';
-  const ws=new WebSocket(url.href);socket=ws;
-  ws.onopen=()=>{ws.send(JSON.stringify({t:'auth',token:identity.participantToken,eventId:selected.id,char:options.char}));ping=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({t:'ping'}));},4000);};
+  let lastError='';const ws=new WebSocket(url.href);socket=ws;
+  ws.onopen=()=>{if(socket!==ws)return;ws.send(JSON.stringify({t:'auth',token:identity.participantToken,eventId:selected.id,char:options.char}));ping=setInterval(()=>{if(ws.readyState===1)ws.send(JSON.stringify({t:'ping'}));},4000);};
   ws.onmessage=e=>{if(socket!==ws)return;let m;try{m=JSON.parse(e.data);}catch{return;}
    if(m.t==='ended'){active=false;say('Heat '+m.status+'. Open Classroom races & leaderboard to view results or join the next heat.');}
+   if(['room','start','queued','bench'].includes(m.t))failures=0;
    if(m.t==='room')say('Connected · '+m.players.length+'/'+m.max+' drivers. Full heats start immediately; two or three start after a short wait.');
-   if(m.t==='start')say('Heat loading · '+m.players.length+' drivers.');
-   if(m.t==='data'&&m.msg?.t==='go')say('Race connected · drive your kart. Waiting drivers will rotate into the next heat.');
-   if(m.t==='error'||m.t==='queued'||m.t==='bench')say(m.message);receive(m);
+   if(m.t==='start'){say('Heat loading · '+m.players.length+' drivers.');const label=document.querySelector('#game-status');if(label)label.textContent='Multiplayer heat loading';}
+   if(m.t==='data'&&m.msg?.t==='go'){say('Race connected · drive your kart. Waiting drivers will rotate into the next heat.');const label=document.querySelector('#game-status');if(label)label.textContent='Multiplayer race connected';}
+   if(m.t==='error'){lastError=m.message;say(m.message);}if(m.t==='queued'){say(m.message+'. Stay on this page; you will enter the next available heat automatically.');const label=document.querySelector('#game-status');if(label)label.textContent='NEXT RACE QUEUE · Position '+m.position;}if(m.t==='bench')say(m.message);receive(m);
   };
-  ws.onclose=()=>{if(socket!==ws)return;socket=null;if(cfg.teacher)identity=null;clearInterval(ping);ping=null;active=false;waiting=false;retryAt=Date.now()+5000;say('Race connection closed. Automatically waiting for the next open heat. Solo play remains available.');receive({t:'error',message:'Waiting for the next classroom heat. Solo play is available.'});};
-  ws.onerror=()=>say('RoomGoblin connection failed. Solo play remains available.');
-  channel={send(m){if(socket===ws&&ws.readyState===1)ws.send(JSON.stringify(m));},close(){if(socket===ws)stop();}};return channel;
+  ws.onclose=()=>{if(socket!==ws)return;socket=null;if(cfg.teacher)identity=null;clearInterval(ping);ping=null;active=false;waiting=false;const delay=retryDelay();retryAt=Date.now()+delay;say((lastError||'Race relay disconnected.')+' Rejoining multiplayer / next-heat queue in '+Math.ceil(delay/1000)+' seconds.');receive({t:'error',message:'Waiting for the next classroom heat. Solo play is available.'});};
+  ws.onerror=()=>{if(socket!==ws)return;lastError='The race relay could not be reached. Check this device’s network or web filter.';say(lastError+' Reconnecting automatically.');};
+  channel={send(m){if(socket===ws&&ws.readyState===1)ws.send(JSON.stringify(m));},close(){if(socket!==ws)return;intent++;automatic=false;waiting=false;selected=null;stop('You left multiplayer. CPU and solo play stay local until you choose multiplayer again.');}};return channel;
  }};
  // Leaving the visible race is explicit DNF; never freeze one peer inside a heat.
  const originalPause=pause;pause=function(){intent++;if(active){automatic=false;stop('You left the race to open an activity screen. Choose Classroom races to reconnect.');}originalPause();};

@@ -32,6 +32,29 @@ try:
   assert p.evaluate('() => document.documentElement.scrollHeight<=innerHeight')
   p.screenshot(path=str(reports/'anonymous-live-board.png'),full_page=True)
   results.append('Anonymous WebGL viewer displays moving private-relay poses without login')
+  assert game.evaluate('() => __game.views.length')==1
+  results.append('TV viewer renders one full-size camera while tracking both remote racers')
+  failed={'live':True,'board':True};watch_loads=[]
+  p.on('framenavigated',lambda frame:watch_loads.append(frame.url) if '/leaderboard/watch?' in frame.url else None)
+  def intermittent(route):
+   key='live' if route.request.url.endswith('/live') else 'board'
+   if failed[key]:route.fulfill(status=503,json={'error':'Synthetic temporary outage'})
+   else:route.continue_()
+  p.route('**/api/v1/mariokart/leaderboard/*',intermittent)
+  p.route('**/api/v1/mariokart/leaderboard/*/live',intermittent)
+  p.wait_for_timeout(18000)
+  assert game.evaluate('() => !!window.__game')
+  assert not watch_loads
+  failed.update(live=False,board=False)
+  before=game.evaluate('() => __game.karts.map(k=>k.s)')
+  p.get_by_text('Connected · updated',exact=False).wait_for(timeout=20000)
+  wait(game,'!document.body.innerText.includes("Live race reconnecting")',timeout=20000)
+  p.wait_for_timeout(1500)
+  after=game.evaluate('() => __game.karts.map(k=>k.s)')
+  assert any(abs(a-b)>1 for a,b in zip(after,before))
+  assert not watch_loads
+  results.append('Transient live/standings failures recover in the same iframe without asset reloads')
+  p.close()
   embedded=guest.new_page();embedded.on('pageerror',lambda e:errors.append(str(e)));embedded.goto(info['url']+'/qa/receiver')
   wait(embedded,"document.querySelector('#screen').contentWindow!==null")
   for _ in range(300):
@@ -45,18 +68,20 @@ try:
   live=frames[0];wait(live,'__game.karts.every(k=>k.remote && !k.isPlayer)')
   assert live.evaluate('window.origin')=='null'
   wait(live,'__game.karts.some(k=>k.poses?.length>0)')
-  embedded.bring_to_front();embedded.wait_for_timeout(1000)
+  embedded.bring_to_front();wait(live,'__game.renderer.info.render.frame>10')
+  embedded.wait_for_timeout(1000)
   embedded.screenshot(path=str(reports/'anonymous-live-receiver-sandbox.png'),full_page=True)
   results.append('Cross-origin opaque receiver sandbox loads the board, graphics and live poses')
   state=guest.request.get(info['url']+'/qa/state').json();assert len(state['events'][0]['heat']['seats'])==2 and state['participants']==2
   results.append('Anonymous viewers consume no player seats and create no participants')
   assert operator.request.put(publish,data={'enabled':False},headers={'X-RoomGoblin-Learning':'1'}).status==200
-  p.get_by_text('Race board is not published.',exact=True).wait_for(timeout=15000)
-  assert p.locator('#live-game').get_attribute('src') is None
+  board_frame=next(f for f in embedded.frames if '/mariokart/leaderboard?event=' in f.url)
+  wait(board_frame,'!document.querySelector("#live-game").hasAttribute("src")',timeout=25000)
+  assert board_frame.locator('#live-game').get_attribute('src') is None
   results.append('Unpublishing clears anonymous standings and closes the live graphics')
   browser.close()
 finally:
  process.terminate();process.wait(timeout=10)
- report={'passed':len(results),'failed':0 if len(results)==4 and not errors else 1,'skipped':0,'checks':results,'browserErrors':errors}
+ report={'passed':len(results),'failed':0 if len(results)==6 and not errors else 1,'skipped':0,'checks':results,'browserErrors':errors}
  (reports/'anonymous-browser.json').write_text(json.dumps(report,indent=2));print(json.dumps(report))
 if report['failed']:sys.exit(1)
