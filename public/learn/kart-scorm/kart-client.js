@@ -6,7 +6,7 @@
  document.querySelector('.dashboard .buttons').append(button);board.id='kart-board';document.querySelector('.dashboard').append(board);
  const solo=document.createElement('button');solo.type='button';solo.id='kart-solo';solo.textContent='Return to solo play';document.querySelector('.dashboard .buttons').append(solo);
  let identity=null,selected=null,channel=null,socket=null,ping=null,active=false,automatic=true,busy=false,waiting=false,retryAt=0,lastLearner='',intent=0;
- const say=s=>{board.textContent=s;document.querySelector('#lms-status').textContent=s;};
+ const say=s=>{board.textContent=s;document.querySelector('#lms-status').textContent=s;const connection=document.querySelector('#connection-status');if(connection)connection.textContent=s;};
  const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,'0')).join('');
  function configured(){try{const u=new URL(cfg.origin);return cfg.build==='mk64js-v0.0.17-rg1'&&u.origin===cfg.origin&&(u.protocol==='https:'||u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname))&&/^[a-f0-9-]{36}$/.test(cfg.activityId)&&(cfg.teacher===true||/^[a-f0-9]{64}$/.test(cfg.enrollmentKey));}catch{return false;}}
  function learner(){return String(call('LMSGetValue','cmi.core.student_id')||'');}
@@ -47,16 +47,17 @@
    if(!result.events.length)board.append(text('p','Your teacher has not created a race event yet.'));
   }catch(error){if(owner===intent)say(error.message);}
  }
- function join(event,char){automatic=true;selected={...event,char};waiting=true;continuePlaying();$('#game').src='game/index.html?track='+event.course+'&cc='+event.cc+'&mode=vs&players='+event.seats+'&char='+char+'&graphics=240&3d=2d&jump=jump';say('Automatically joining '+event.title+'. Drivers connect and full heats start automatically.');}
+ function join(event,char){automatic=true;selected={...event,char};waiting=true;$('#game').src='game/index.html?track='+event.course+'&cc='+event.cc+'&mode=vs&players='+event.seats+'&char='+char+'&graphics=240&3d=2d&jump=jump';continuePlaying();say('Automatically joining '+event.title+'. Drivers connect and full heats start automatically.');}
  async function autoMatch(){
   if(!automatic||busy||active||waiting||document.hidden||Date.now()<retryAt||mode!=='graded'||!canContinuePlaying()||finished||!configured())return;
   const owner=intent,valid=()=>owner===intent&&automatic&&!document.hidden&&canContinuePlaying()&&!finished;
   busy=true;try{await enroll();if(!valid())return;let result=await request('/kart/events');if(!valid())return;if(!result.events.length){await request('/kart/events',{});result=await request('/kart/events');}if(!valid())return;const event=result.events.find(e=>e.enabled&&(!cfg.eventId||e.id===cfg.eventId));
-   if(event)join(event,localStorage.getItem('mk64char')||'mario');else{continuePlaying();say('Connected to RoomGoblin. Waiting for an open classroom heat; solo play is available.');}
+   let character='mario';try{character=localStorage.getItem('mk64char')||character;}catch{}
+   if(event)join(event,character);else{continuePlaying();say('Connected to RoomGoblin. Waiting for an open classroom heat; solo play is available.');}
   }catch(error){if(valid()){say(error.message+' Solo play remains available.');retryAt=Date.now()+15000;identity=null;}}finally{busy=false;}
  }
  button.onclick=()=>{intent++;automatic=false;waiting=false;showRaces();};
- solo.onclick=()=>{if(!canContinuePlaying()){say('Choose Play multiplayer or Play solo to begin.');return;}intent++;automatic=false;waiting=false;stop('Solo play selected. No grade is sent.');selected=null;continuePlaying();$('#game').src='game/index.html?graphics=240&3d=2d';};
+ solo.onclick=()=>{if(!canContinuePlaying()){say('Choose Play multiplayer or Play solo to begin.');return;}intent++;automatic=false;waiting=false;stop('Solo play selected. No grade is sent.');selected=null;$('#game').src='game/index.html?graphics=240&3d=2d';continuePlaying();};
  const matchTimer=setInterval(autoMatch,3000);
  window.RoomGoblinKart={get active(){return active;},match(){intent++;automatic=true;retryAt=0;if(!configured()){say('Multiplayer requires a RoomGoblin connection file. This template can play solo.');return;}autoMatch();},stop,open(options,receive){
   if(!selected||!identity||mode!=='graded'||!canContinuePlaying()||options.course!==selected.course||options.mode!=='vs')throw Error('Private race selection required.');

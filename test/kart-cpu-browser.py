@@ -26,6 +26,7 @@ try:
   assert page.locator('#game').get_attribute('src')==frame_url
   assert page.evaluate("document.querySelector('#game').contentWindow.__game.state")=='race'
   assert not page.evaluate('RoomGoblinKart.active')
+  assert page.evaluate("document.querySelector('#game').contentWindow.__game.karts.some(k=>!k.isPlayer&&!k.remote)")
   page.screenshot(path=str(reports/'teacher-cpu-race.png'),full_page=True)
   checks.append('Enter starts a local CPU race that survives three matchmaking intervals')
   state=context.request.get(info['url']+'/qa/state').json()

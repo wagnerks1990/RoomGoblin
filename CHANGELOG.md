@@ -5,6 +5,14 @@
 
 ## Unreleased
 
+- Keep student Mario Kart multiplayer enrollment on a visible connection screen
+  instead of implicitly opening solo. Surface LMS-save errors in the panel and
+  tolerate blocked browser character preferences without changing authorization.
+
+- Keep Mario Kart display viewers loaded across transient polling failures and
+  unchanged receiver state replays. Use one TV camera, 30 fps rendering and bounded
+  reconnect backoff, while immediately clearing denied/revoked public views.
+
 - Stop automatic Mario Kart rematching when Enter intentionally leaves the lobby
   for a local CPU race, preventing the parent from reloading the game into waiting.
 

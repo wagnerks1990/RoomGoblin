@@ -15,7 +15,7 @@ function save(){
 function pause(){try{$('#game').contentWindow.kartPause?.();}catch{}}
 function resume(){try{$('#game').contentWindow.kartResume?.();}catch{}}
 function canContinuePlaying(){return started;}
-function continuePlaying(){if(!started)return;$('#overlay').hidden=true;if(!$('#game').getAttribute('src'))$('#game').src='game/index.html?graphics=240&3d=2d';resume();}
+function continuePlaying(){if(!started||mode==='graded'&&!$('#game').getAttribute('src'))return;$('#overlay').hidden=true;if(!$('#game').getAttribute('src'))$('#game').src='game/index.html?graphics=240&3d=2d';resume();}
 function start(multiplayer){
  if(api&&!initialized&&!finished){if(String(call('LMSInitialize',''))!=='true'){$('#lms-status').textContent='LMS initialization failed. Reopen this activity.';return;}initialized=true;}
  if(!started){let raw=initialized?call('LMSGetValue','cmi.suspend_data'):null;try{raw=raw||sessionStorage.getItem(storageKey);const saved=JSON.parse(raw);if(saved?.v===1)state=saved;}catch{}started=true;}

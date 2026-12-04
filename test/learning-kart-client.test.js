@@ -52,3 +52,9 @@ test('unexpected socket loss still retries multiplayer and an old channel cannot
  f.calls[2].reply(events);await turn();const replacement=f.context.window.RoomGoblinKart.open(options,()=>{});
  old.close();assert.equal(f.context.window.RoomGoblinKart.active,true);replacement.close();assert.equal(f.context.window.RoomGoblinKart.active,false);
 });
+
+test('blocked browser presentation storage cannot prevent a classroom join',async()=>{
+ const f=fixture();Object.defineProperty(f.context,'localStorage',{get(){throw Error('Storage access denied');},configurable:true});
+ f.match();await until(()=>f.calls.length===1);f.calls[0].reply({ok:true});await until(()=>f.calls.length===2);f.calls[1].reply(events);
+ await until(()=>f.nodes.get('#game').src.includes('players='));assert.match(f.nodes.get('#game').src,/char=mario/);
+});
