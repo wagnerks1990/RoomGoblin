@@ -1,3 +1,5 @@
+[Ubuntu VM SCORM pilot](docs/LEARNING-VM-PILOT.md): automatic private VM allocation, generated guest credentials and a browser console. Development only; deployment and live Schoology acceptance remain pending.
+
 Chess Arena: [SCORM play, teacher monitoring and TV standings](docs/CHESS-ARENA.md). Reported Schoology names enroll without a separate password. Teacher workspace: `/learn/chess`; local TV page: `/chess/leaderboard`. Interactive boards, clocks, multiple saved games and optional stone-warrior graphics require the matching backend and freshly exported ZIP. Live Schoology and classroom GPU acceptance remain pending.
 
 Chess learning also includes finished-game replay/review, private study branches and feedback, teacher demonstrations with expiring one-move control, verified PGN final-position import, class events and separate puzzle runs. These source additions require release verification and a matching backend/package; see [implementation and acceptance status](docs/CHESS-ROADMAP-STATUS.md).

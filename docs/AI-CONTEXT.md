@@ -1,3 +1,5 @@
+For Ubuntu VM SCORM provisioning, read [the bounded pilot](LEARNING-VM-PILOT.md). Keep provider credentials server-side, reported LMS identity untrusted, guest networking disconnected and the two-VM limit intact. Local tests do not establish Schoology or teacher-account acceptance.
+
 For interactive in-game teaching, read [guided play](CHESS-GUIDED-PLAY.md). Keep prompts beside the board, explanations progressive, suggestions explicit and moves player-confirmed. Clear coaching cues on stale state or lost access; never coach live multiplayer.
 
 Teacher Piece Magic, opt-in idle draws and computer continuation: read [game lifecycle](CHESS-GAME-LIFECYCLE.md). Piece changes retain competitive results by operator request; keep internal position history, fresh class authority and inherited-move credit protection.

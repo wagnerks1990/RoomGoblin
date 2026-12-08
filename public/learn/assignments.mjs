@@ -1,6 +1,7 @@
 import {node,field,choices,detail} from './ui.mjs';
 import {createDiscussionAuthoring} from './discussion-authoring.mjs';
 import {kartPanel} from './kart.mjs';
+import {vmPanel} from './vm-lab.mjs';
 const lines=input=>input.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
 const localDate=value=>{if(!value)return '';const d=new Date(value);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);};
 const iso=value=>value?new Date(value).toISOString():null;
@@ -23,6 +24,7 @@ export function createAssignments(ui,host,createHost){
     card.append(ui.button(item.template_id==='scorm-connector-v1'?'Download direct API starter':'Download direct API assignment',()=>download(item,next)),node('p','Learners connect automatically through the assignment API. No separate login, roster approval or companion window.','muted'));
     if(item.template_id==='scorm-connector-v1')card.append(ui.button('Download Chess SCORM package',()=>downloadChess(item,next)),node('p','Chess package includes the multiplayer game, assignment overlay, and direct API connector.','muted'));
     if(item.template_id==='scorm-connector-v1'){const kartHost=node('div');card.append(ui.button('Mario Kart races & leaderboard',()=>kartPanel(ui,item,kartHost,next)),kartHost);}
+    if(item.template_id==='scorm-connector-v1'){const vmHost=node('div');card.append(ui.button('Ubuntu VM pilot',()=>vmPanel(ui,item,vmHost,next)),vmHost);}
     if(item.directEnabled)card.append(ui.button('Disable direct API access',()=>ui.api('/teacher/activities/'+item.id+'/direct-settings','PUT',{enabled:false}).then(()=>ui.onSaved(next))));
     if(item.template_id==='scorm-connector-v1')card.append(ui.button('AI grading rubric',()=>rubric(item,card,next)));
     const configHost=node('div');card.append(ui.button('Points & grading settings',async()=>{await configure(item,configHost,next);}),configHost);host.append(card);
