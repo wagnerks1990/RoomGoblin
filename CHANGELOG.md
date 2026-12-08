@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Add an opt-in, two-VM Ubuntu SCORM pilot with automatic private allocation,
+  generated guest credentials, a backend-owned serial console, explicit scoped
+  deletion and teacher testing/cleanup. Guests have no network adapters; PVE
+  credentials stay encrypted on the backend. Live Schoology acceptance is pending.
+
 - Add a shared Send to displays picker for chess and Mario Kart leaderboards,
   using receiver-local board URLs and normal protected command dispatch.
   Publish Mario Kart standings and real race spectators without viewer login at

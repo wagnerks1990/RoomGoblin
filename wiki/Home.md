@@ -129,3 +129,4 @@ The repository `docs/` directory is the canonical technical documentation set. `
 - [[Android TV Hardware Validation|Android-TV-Hardware-Validation]] — physical managed-display validation and capability-reporting boundaries.
 
 - [[Learning discussions|Learning-Discussions]] — shared writing, local grading, and SCORM.
+- [[Ubuntu VM SCORM pilot|Ubuntu-VM-SCORM-Pilot]] — bounded private VM launch, guest credentials and a browser console; live LMS acceptance pending.

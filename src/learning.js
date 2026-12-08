@@ -176,6 +176,7 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   const wrap=fn=>async(req,res,next)=>{try{await fn(req,res,next);}catch(e){res.status(e.status||500).json({ok:false,error:e.status?e.message:"Learning service could not complete the request."});}};
   const teacher=u=>u.profileId!=="learning-student"&&(hasCapability(u,"*")||hasCapability(u,"classroom.control"));
   learning.teacherCapability=teacher;
+  const vm=new(require('./learning-vm').LearningVM)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.(),track:reviewOptions.track,providerFactory:reviewOptions.vmProviderFactory});learning.vm=vm;
   const kart=new(require('./learning-kart').LearningKart)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.kart=kart;
   const chessPublic=new(require('./learning-chess-public').ChessPublic)(learning,{available:()=>!freezeRequested()&&!reviewOptions.isStopping?.()});learning.chessPublic=chessPublic;
   const api="/api/v1/learning";
@@ -321,6 +322,7 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
   });
   app.put(api+'/teacher/activities/:id/direct-settings',requireTeacher,wrap((req,res)=>{learning.activity(req.learner,req.params.id,true);if(typeof req.body.enabled!=='boolean'||req.body.enabled&&!store.hasSecret(direct.key(req.params.id)))fail(400,'Download an API package before enabling this connection.');store.tx(()=>{store.setPreference(direct.key(req.params.id),{...direct.settings(req.params.id),enabled:req.body.enabled});learning.event(req.learner,req.params.id,'direct.settings',req.params.id,{enabled:req.body.enabled});});res.json({ok:true});}));
   require('./learning-kart-routes').registerKartApi(app,{api,learning,kart,requireTeacher,wrap});
+  require('./learning-vm-routes').registerVM(app,{api,learning,vm,requireTeacher,requireAdministrator,wrap,publicDir,origin});
   app.get(api+'/activities/:id/kart/events',wrap((req,res)=>res.json({ok:true,events:kart.list(req.learner,req.params.id)})));
   app.post(api+'/activities/:id/kart/events',wrap((req,res)=>res.json({ok:true,id:kart.defaultEvent(req.learner,req.params.id)})));
   app.get(api+'/teacher/activities/:id/kart/events',requireTeacher,wrap((req,res)=>res.json({ok:true,events:kart.list(req.learner,req.params.id,true),courses:require('./learning-kart').courses})));
@@ -664,7 +666,7 @@ function registerLearning(app,{store,requestUser,hasCapability,grade=gradeWritin
       return status===503?'busy':status===429?'budget':requeued?'requeued':'done';
     }
   });
-  const writingClose=retryQueue.close.bind(retryQueue),writingDrain=retryQueue.drain.bind(retryQueue);retryQueue.close=()=>{kart.close();chess.close();assignmentAI.close();writingClose();};retryQueue.drain=async()=>{await writingDrain();await assignmentAI.drain();await chess.computer?.drain?.();};
+  const writingClose=retryQueue.close.bind(retryQueue),writingDrain=retryQueue.drain.bind(retryQueue);retryQueue.close=()=>{vm.close();kart.close();chess.close();assignmentAI.close();writingClose();};retryQueue.drain=async()=>{await writingDrain();await assignmentAI.drain();await chess.computer?.drain?.();await vm.drain();};
   chess.startClocks(()=>!freezeRequested()&&!reviewOptions.isStopping?.());
   learning.reviewQueue=retryQueue;
   return learning;
