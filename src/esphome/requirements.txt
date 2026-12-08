@@ -1,9 +1,9 @@
-aioesphomeapi==46.28.0
+aioesphomeapi==46.33.0
 aiohappyeyeballs==2.7.1
 async_interrupt==1.2.2
 cffi==2.1.1
 chacha20poly1305-reuseable==0.13.2
-cryptography==50.0.2
+cryptography==51.0.1
 ifaddr==0.2.0
 noiseprotocol==0.3.1
 protobuf==7.36.2
