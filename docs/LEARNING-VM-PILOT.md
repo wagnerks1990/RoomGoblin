@@ -75,8 +75,8 @@ The browser console uses bundled MIT-licensed xterm.js and ordered, authenticate
 HTTP exchanges. The backend owns the PVE WebSocket and tickets. Console input
 has a sequence number: duplicate successful exchanges return the cached reply
 without replaying keystrokes. One window owns a VM console at a time; abandoned
-connections expire after one minute. A lost console requires a deliberate
-reconnect. A reopened console may retain the prior Ubuntu login session, so
+connections expire after one minute. A reopened or lost console reconnects
+automatically after that wait, without replaying pending input. A reopened console may retain the prior Ubuntu login session, so
 students should log out when finished. No other VM console is exposed.
 
 ## Recovery, operations and rollback

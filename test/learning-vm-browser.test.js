@@ -5,7 +5,7 @@ const activityId='11111111-1111-4111-8111-111111111111';
 
 // This evaluates the shipped client with synthetic LMS/DOM/network adapters.
 // It is deliberately not presented as real browser or Schoology acceptance.
-async function client({discovery='parent',modern=false,saved={},actor='synthetic-learner',commit=true,confirm=true}={}){
+async function client({discovery='parent',modern=false,saved={},actor='synthetic-learner',commit=true,confirm=true,consoleFailures=0}={}){
  const elements=new Map(),events=new Map(),timers=new Map(),calls=[],runtime=[],terminals=[];let timerId=0;
  const element=id=>{if(!elements.has(id))elements.set(id,{textContent:'',hidden:true,disabled:false});return elements.get(id);};
  const values=new Map([
@@ -32,7 +32,8 @@ async function client({discovery='parent',modern=false,saved={},actor='synthetic
   constructor(){terminals.push(this);this.output=[];this.disposed=false;}
   open(){}onData(fn){this.input=fn;}reset(){}focus(){}write(data){this.output.push(Buffer.from(data).toString());}dispose(){this.disposed=true;}
  }
- const context={window,document:{getElementById:element},crypto:webcrypto,TextEncoder,Terminal,Uint8Array,URLSearchParams,
+ let now=1000000;
+ const context={window,document:{getElementById:element},crypto:webcrypto,TextEncoder,Terminal,Uint8Array,URLSearchParams,Date:class extends Date{static now(){return now;}},
   location:{origin:'https://lms.example.test',search:''},AbortSignal:{timeout:()=>undefined},
   confirm:()=>confirm,atob:s=>Buffer.from(s,'base64').toString('binary'),
   setTimeout:(fn,delay)=>{const id=++timerId;timers.set(id,{fn,delay});return id;},clearTimeout:id=>timers.delete(id),
@@ -41,13 +42,13 @@ async function client({discovery='parent',modern=false,saved={},actor='synthetic
    let body;
    if(url.endsWith('/enroll'))body={ok:true};
    else if(url.endsWith('/vm/launch'))body={ok:true,vm:{id:'synthetic-vm',state:'ready',username:'student',password:'synthetic-guest-password'}};
-   else if(url.endsWith('/vm/console'))body={ok:true,sequence:call.body.sequence,output:[]};
+   else if(url.endsWith('/vm/console')){if(consoleFailures-->0)return {ok:false,json:async()=>({error:'Previous console is closing.'})};body={ok:true,sequence:call.body.sequence,output:[]};}
    else if(url.endsWith('/vm/end'))body={ok:true,ended:true};
    else throw Error('Unexpected synthetic request: '+url);
    return {ok:true,json:async()=>body};
   }};
  await vm.runInNewContext(source,context,{filename:'vm-scorm/app.js'});
- return {calls,runtime,values,elements,events,timers,terminals,async tick(){const entry=[...timers].find(([,v])=>v.delay===500);assert(entry,'Expected a scheduled console exchange');timers.delete(entry[0]);await entry[1].fn();}};
+ return {calls,runtime,values,elements,events,timers,terminals,async tick(delay=500){const entry=[...timers].find(([,v])=>v.delay===delay);assert(entry,'Expected a scheduled console exchange');timers.delete(entry[0]);now+=delay;await entry[1].fn();}};
 }
 
 for(const discovery of ['parent','opener'])test(`VM client discovers the LMS in its ${discovery} and commits a private suspended connection before allocation`,async()=>{
@@ -87,4 +88,9 @@ test('large Unicode console input is sent in bounded complete-codepoint chunks a
  assert.equal(chunks.length,3);assert.equal(chunks.join(''),input);
  for(const chunk of chunks){assert(Buffer.byteLength(chunk)<=4096);assert(!chunk.includes('\ufffd'));}
  assert.deepEqual(f.calls.filter(c=>c.url.endsWith('/vm/console')).map(c=>c.body.sequence),[0,1,2,3]);
+});
+test('a stale console reconnects automatically without duplicating the VM or replaying input',async()=>{
+ const f=await client({consoleFailures:1});assert.match(f.elements.get('status').textContent,/Reconnecting automatically/);
+ f.terminals[0].input('do not replay this');await f.tick(65000);
+ const requests=f.calls.filter(c=>c.url.endsWith('/vm/console'));assert.equal(requests.length,2);assert.notEqual(requests[0].body.connection,requests[1].body.connection);assert.deepEqual(requests.map(c=>c.body.sequence),[0,0]);assert.deepEqual(requests.map(c=>c.body.data),['','']);assert.equal(f.calls.filter(c=>c.url.endsWith('/vm/launch')).length,1);assert.equal(f.elements.get('connect').disabled,true);
 });

@@ -50,7 +50,7 @@
    if(!exchange){let data='',bytes=0;if(sequence>0)for(const point of pending){const size=new TextEncoder().encode(point).length;if(bytes+size>4096)break;bytes+=size;data+=point;}exchange={connection,sequence,data};pending=pending.slice(data.length);}
    const reply=await call('/vm/console','POST',exchange);for(const chunk of reply.output)term.write(Uint8Array.from(atob(chunk),c=>c.charCodeAt(0)));
    sequence++;exchange=null;note('Console connected. Ubuntu’s first boot can take several minutes. Use the credentials above when its login prompt appears.');consoleTimer=setTimeout(poll,500);
-  }catch(e){note(e.message+' Reconnect after one minute.');retryAt=Date.now()+65000;connection='';$('connect').disabled=false;$('connect').textContent='Reconnect console';/* Never replay old keystrokes on a new connection. */}
+  }catch(e){note(e.message+' Reconnecting automatically in one minute.');retryAt=Date.now()+65000;connection='';$('connect').disabled=false;$('connect').textContent='Reconnect console';consoleTimer=setTimeout(connect,65000);/* Never replay old keystrokes on a new connection. */}
   finally{busy=false;}
  }
  async function end(){
