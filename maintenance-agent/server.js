@@ -10,6 +10,7 @@ const {execFile}=require("child_process");
 const {promisify}=require("util");
 const crypto=require("crypto");
 const AdmZip=require("adm-zip");
+const operationalArchive=require("./operational-archive");
 const {diagnosticBackupEntryAllowed,backupContainsSensitiveData,diagnosticSupportDocuments,FULL_RECOVERY_SERVICE_SPECS,FULL_RECOVERY_REQUIRED_MODES,fullRecoveryEntryAllowed,archiveInventory,recoveryTopology,verifyArchiveInventory,parseMasterKey}=require("./backup-policy");
 const {encryptRecoveryEnvelope,decryptRecoveryEnvelope}=require("./recovery-envelope");
 process.umask(0o077);
@@ -85,7 +86,7 @@ function cleanName(v){return String(v||"").replace(/[^A-Za-z0-9._-]/g,"-").slice
 function statInfo(p,base){const st=fs.statSync(p);return {name:path.basename(p),path:path.relative(base,p)||".",type:st.isDirectory()?"directory":"file",size:st.size,modifiedAt:st.mtime.toISOString()}}
 function sha256File(p){const hash=crypto.createHash("sha256"),fd=fs.openSync(p,"r"),buf=Buffer.allocUnsafe(1024*1024);try{let n=0,pos=0;while((n=fs.readSync(fd,buf,0,buf.length,pos))>0){hash.update(buf.subarray(0,n));pos+=n}return hash.digest("hex")}finally{fs.closeSync(fd)}}
 function writeZipAtomic(zip,dest){const partial=`${dest}.partial-${process.pid}-${Date.now()}`;try{zip.writeZip(partial);fs.chmodSync(partial,0o600);fs.renameSync(partial,dest);fs.chmodSync(dest,0o600)}finally{fs.rmSync(partial,{force:true})}}
-async function writeOperationalZipStreaming(dest,dbSnapshot,manifest){
+async function writeOperationalZipStreaming(dest,dbSnapshot,manifest,{includeServices=true}={}){
   const partial=`${dest}.partial-${process.pid}-${Date.now()}.zip`,stage=fs.mkdtempSync(path.join(UPLOAD_DIR,"operational-zip-"));
   const manifestPath=path.join(stage,"backup-manifest.json"),dbStageDir=path.join(stage,"classroom-hub","data"),dbStage=path.join(dbStageDir,"classroom-control-hub.db");
   const validateTree=(src,prefix,filter)=>{
@@ -101,7 +102,7 @@ async function writeOperationalZipStreaming(dest,dbSnapshot,manifest){
   try{
     const isTopLevelDatabase=rel=>path.posix.dirname(rel)==="classroom-hub/data"&&/\.db(?:-wal|-shm)?$/.test(path.posix.basename(rel));
     const baseFilter=backupFilter("operational"),filter=(full,rel,ent)=>{if(isTopLevelDatabase(rel))return false;return baseFilter(full,rel,ent)};
-    validateTree(HUB_ROOT,"classroom-hub",filter);validateTree(Classroom_ROOT,"services",filter);
+    validateTree(HUB_ROOT,"classroom-hub",filter);if(includeServices)validateTree(Classroom_ROOT,"services",filter);
     fs.mkdirSync(dbStageDir,{recursive:true,mode:0o700});stageOperationalSnapshot(dbSnapshot,dbStage);fs.chmodSync(dbStage,0o600);
     fs.writeFileSync(manifestPath,JSON.stringify(manifest,null,2),{mode:0o600});
     // Info-ZIP streams file contents directly to the destination and supports
@@ -117,8 +118,8 @@ async function writeOperationalZipStreaming(dest,dbSnapshot,manifest){
       ...databaseExclusions
     ];
     await run("/usr/bin/zip",["-q","-r","-y",partial,"classroom-hub",...exclusions.flatMap(x=>["-x",x])],{timeout:900000,cwd:path.dirname(HUB_ROOT),maxBuffer:1024*1024});
-    if(fs.existsSync(Classroom_ROOT)&&fs.readdirSync(Classroom_ROOT).length){
-      await run("/usr/bin/zip",["-q","-r","-y",partial,"services"],{timeout:900000,cwd:path.dirname(Classroom_ROOT),maxBuffer:1024*1024});
+    if(includeServices&&fs.existsSync(Classroom_ROOT)&&fs.readdirSync(Classroom_ROOT).length){
+      await run("/usr/bin/zip",["-q","-r","-y",partial,"services","-x","services/metube/downloads","-x","services/metube/downloads/*"],{timeout:900000,cwd:path.dirname(Classroom_ROOT),maxBuffer:1024*1024});
     }
     await run("/usr/bin/zip",["-q","-r",partial,"classroom-hub","backup-manifest.json"],{timeout:120000,cwd:stage,maxBuffer:1024*1024});
     fs.chmodSync(partial,0o600);fs.renameSync(partial,dest);fs.chmodSync(dest,0o600);
@@ -440,6 +441,8 @@ function backupFilter(scope){
     if(normalized.includes("/data/legacy/")||normalized.endsWith("/data/legacy"))return false;
     if(normalized.includes("/data/file-trash/")||normalized.endsWith("/data/file-trash"))return false;
     if(scope==="operational"&&(normalized==="classroom-hub/data/media"||normalized.startsWith("classroom-hub/data/media/")))return false;
+    // Downloaded MeTube videos are replaceable media, not service configuration.
+    if(scope==="operational"&&(normalized==="services/metube/downloads"||normalized.startsWith("services/metube/downloads/")))return false;
     // In-flight chunks, metadata replacements and unpublished session trees
     // are private until atomically published. Never archive partial uploads.
     if(scope==="operational"&&normalized.startsWith("classroom-hub/data/media-upload-sessions/")&&normalized.endsWith(".tmp"))return false;
@@ -630,7 +633,7 @@ app.post("/backups/retention",async(req,res)=>{try{
   res.json({ok:true,automaticKeep,preKeep,pinned:pinned||null,removed,bytesFreed:bytes,remainingAutomatic:remaining.filter(n=>/^(?:auto-operational-|classroom-hub-operational-).*\.zip$/.test(n)).length,remainingPre:remaining.filter(n=>/^pre-.*\.zip$/.test(n)).length})
 }catch(e){res.status(500).json({ok:false,error:e.message})}});
 app.get("/backup/:name",(req,res)=>{const name=cleanName(req.params.name),p=path.join(BACKUP_DIR,name);if(!fs.existsSync(p))return res.status(404).json({ok:false,error:"Backup not found"});res.download(p,name)});
-app.get("/backup/:name/inspect",(req,res)=>{try{const name=cleanName(req.params.name),p=path.join(BACKUP_DIR,name);if(!fs.existsSync(p))return res.status(404).json({ok:false,error:"Backup not found"});if(name.endsWith(".rgbak"))return res.status(405).json({ok:false,error:"Encrypted recovery inspection requires the authenticated restore-plan workflow"});const zip=new AdmZip(p),entries=zip.getEntries();let manifest=null;const m=entries.find(e=>e.entryName==="backup-manifest.json");if(m)try{manifest=JSON.parse(m.getData().toString("utf8"))}catch{}res.json({ok:true,name,size:fs.statSync(p).size,manifest,entries:entries.length,preview:entries.slice(0,100).map(e=>({name:e.entryName,size:e.header.size,directory:e.isDirectory}))})}catch(e){res.status(400).json({ok:false,error:e.message})}});
+app.get("/backup/:name/inspect",(req,res)=>{try{const name=cleanName(req.params.name),p=path.join(BACKUP_DIR,name);if(!fs.existsSync(p))return res.status(404).json({ok:false,error:"Backup not found"});if(name.endsWith(".rgbak"))return res.status(405).json({ok:false,error:"Encrypted recovery inspection requires the authenticated restore-plan workflow"});const {entries,manifest}=operationalArchive.inspect(p,{maxArchiveBytes:RESTORE_MAX_ARCHIVE_BYTES,maxExpandedBytes:RESTORE_MAX_EXPANDED_BYTES});res.json({ok:true,name,size:fs.statSync(p).size,manifest,entries:entries.length,preview:entries.slice(0,100).map(e=>({name:e.entryName,size:e.header.size,directory:e.isDirectory}))})}catch(e){res.status(400).json({ok:false,error:e.message})}});
 
 // alpha.8 safe backup restore workflow
 async function createOperationalBackupNamed(prefix="pre-restore") {
@@ -645,12 +648,11 @@ async function createOperationalBackupNamed(prefix="pre-restore") {
       hasDbSnapshot=fs.existsSync(dbSnapshot);
     }
     if(!hasDbSnapshot)throw Error("Operational backup requires a consistent RoomGoblin database snapshot");
-    const zip=new AdmZip();
-    const filter=(full,rel,ent)=>{if(/classroom-hub\.db(?:-wal|-shm)?$/.test(rel))return false;return backupFilter("operational")(full,rel,ent)};
-    copyIntoZip(zip,HUB_ROOT,"classroom-hub",filter);
-    zip.addLocalFile(dbSnapshot,"classroom-hub/data","classroom-control-hub.db");
-    zip.addFile("backup-manifest.json",Buffer.from(JSON.stringify({version:4,scope:"operational",createdAt:new Date().toISOString(),reason:prefix,applicationVersion:applicationVersion(),databaseSnapshot:true,containsSecrets:false,containsSensitiveData:true,requiresMasterKey:true,capabilities:{configuration:true,database:true,data:true,services:false,secrets:false}},null,2)));
-    writeZipAtomic(zip,dest);return {name,dest,size:fs.statSync(dest).size,sha256:sha256File(dest)};
+    const manifest={version:4,scope:"operational",createdAt:new Date().toISOString(),reason:prefix,applicationVersion:applicationVersion(),databaseSnapshot:true,containsSecrets:false,containsSensitiveData:true,requiresMasterKey:true,capabilities:{configuration:true,database:true,data:true,services:false,secrets:false}};
+    // Safety snapshots retain their Hub-only scope, using the same bounded
+    // streaming ZIP64 path as operator-created operational archives.
+    await writeOperationalZipStreaming(dest,dbSnapshot,manifest,{includeServices:false});
+    return {name,dest,size:fs.statSync(dest).size,sha256:sha256File(dest)};
   }finally{fs.rmSync(dbSnapshot,{force:true})}
 }
 function backupRestorePlan(name,passphrase=""){
@@ -662,7 +664,10 @@ function backupRestorePlan(name,passphrase=""){
   if(encrypted&&archiveBytes>RECOVERY_ENVELOPE_FILE_MAX_BYTES)throw Error("Encrypted recovery bundle exceeds the configured envelope limit");
   if(!encrypted&&archiveBytes>RESTORE_MAX_ARCHIVE_BYTES)throw Error("Restore archive exceeds the configured archive-size limit");
   const envelope=encrypted?decryptRecoveryEnvelope(fs.readFileSync(p),String(passphrase||""),{maxPayloadBytes:RECOVERY_ENVELOPE_MAX_BYTES}):null;
-  const zip=encrypted?new AdmZip(envelope.plaintext):new AdmZip(p),entries=zip.getEntries();
+  const archiveLimits={maxArchiveBytes:RESTORE_MAX_ARCHIVE_BYTES,maxExpandedBytes:RESTORE_MAX_EXPANDED_BYTES};
+  let archiveInfo=encrypted?null:operationalArchive.inspect(p,archiveLimits);
+  if(archiveInfo?.manifest?.scope==="full")archiveInfo=operationalArchive.inspect(p,{...archiveLimits,hashEntries:true});
+  const entries=encrypted?new AdmZip(envelope.plaintext).getEntries():archiveInfo.entries;
   if(entries.length>100000)throw Error("Restore archive contains too many entries");
   let expandedBytes=0;const seenEntries=new Set(),foldedEntries=new Set();
   for(const entry of entries){
@@ -674,11 +679,11 @@ function backupRestorePlan(name,passphrase=""){
     const allowed=normalized==="backup-manifest.json"||normalized.startsWith("classroom-hub/")||normalized.startsWith("services/")||normalized.startsWith("recovery-secrets/");
     if(!allowed)throw Error(`Unexpected restore entry: ${normalized}`);
     const unixType=(Number(entry.header?.attr||0)>>>16)&0xf000;if(unixType&&!((entry.isDirectory&&unixType===0x4000)||(!entry.isDirectory&&unixType===0x8000)))throw Error(`Special files are not permitted in restore archives: ${normalized}`);
-    const entryBytes=Number(entry.header?.size||0);if(!Number.isSafeInteger(entryBytes)||entryBytes<0||entryBytes>RECOVERY_ENTRY_MAX_BYTES)throw Error("Restore archive entry exceeds the buffered recovery limit");expandedBytes+=entryBytes;if(expandedBytes>(encrypted?RECOVERY_BUFFERED_EXPANDED_MAX_BYTES:RESTORE_MAX_EXPANDED_BYTES))throw Error("Restore archive exceeds the configured expanded-size limit");
+    const entryBytes=Number(entry.header?.size||0);if(!Number.isSafeInteger(entryBytes)||entryBytes<0||entryBytes>(encrypted?RECOVERY_ENTRY_MAX_BYTES:RESTORE_MAX_EXPANDED_BYTES))throw Error("Restore archive entry exceeds the configured recovery limit");expandedBytes+=entryBytes;if(expandedBytes>(encrypted?RECOVERY_BUFFERED_EXPANDED_MAX_BYTES:RESTORE_MAX_EXPANDED_BYTES))throw Error("Restore archive exceeds the configured expanded-size limit");
   }
   let manifest=null;const me=entries.find(e=>e.entryName==="backup-manifest.json");
   if(me)try{manifest=JSON.parse(me.getData().toString("utf8"))}catch{}
-  const integrityVerified=manifest?.scope==="full"?(verifyArchiveInventory(entries,manifest),true):false;
+  const integrityVerified=manifest?.scope==="full"?(verifyArchiveInventory(entries,manifest,encrypted?null:entry=>entry.header.sha256),true):false;
   const names=entries.map(e=>e.entryName.replace(/\\/g,"/"));
   const hasConfig=names.some(n=>n.startsWith("classroom-hub/config/")),hasData=names.some(n=>n.startsWith("classroom-hub/data/")),hasDatabase=names.includes("classroom-hub/data/classroom-control-hub.db"),hasEnv=names.includes("classroom-hub/.env"),hasMasterKey=names.includes("recovery-secrets/classroom-hub-master.key"),hasServices=names.some(n=>n.startsWith("services/"));
   const capabilities={configuration:!!(manifest?.capabilities?.configuration??(hasConfig||hasDatabase))&&hasDatabase,database:!!(manifest?.capabilities?.database??hasDatabase)&&hasDatabase,data:!!(manifest?.capabilities?.data??hasData)&&hasData&&hasDatabase,services:!!(manifest?.capabilities?.services??hasServices)&&hasServices,secrets:!!(manifest?.capabilities?.secrets??(hasEnv&&hasMasterKey))&&hasMasterKey};
@@ -689,9 +694,7 @@ function backupRestorePlan(name,passphrase=""){
 function assertFullArchiveKeyCompatible(plan){
   if(plan.manifest?.scope!=="full")return;
   if(!fs.existsSync(MASTER_KEY_FILE))throw Error("This Full Recovery Export cannot be partially restored without an installed master key");
-  const zip=new AdmZip(plan.path),entry=zip.getEntry("recovery-secrets/classroom-hub-master.key");
-  if(!entry)throw Error("Full Recovery Export is missing its master key");
-  const archived=parseMasterKey(entry.getData()),installed=parseMasterKey(fs.readFileSync(MASTER_KEY_FILE));
+  const archived=parseMasterKey(operationalArchive.readEntry(plan.path,"recovery-secrets/classroom-hub-master.key",65536,{maxArchiveBytes:RESTORE_MAX_ARCHIVE_BYTES,maxExpandedBytes:RESTORE_MAX_EXPANDED_BYTES})),installed=parseMasterKey(fs.readFileSync(MASTER_KEY_FILE));
   if(!crypto.timingSafeEqual(archived,installed))throw Error("This Full Recovery Export uses a different master key; partial database/data restore is blocked until atomic full recovery is available");
 }
 function publicRestorePlan(plan){const {_plaintext,...safe}=plan;delete safe.path;return safe}
@@ -753,7 +756,7 @@ async function waitForMainApplication(){
   while(Date.now()<deadline){try{const status=await mainAppStatus();if(status.ok&&status.database)return status}catch(e){last=e.message}await new Promise(resolve=>setTimeout(resolve,1000))}
   throw Error(`RoomGoblin did not become healthy after restore: ${last}`);
 }
-async function extractRestore(name,target){const plan=backupRestorePlan(name),root=path.resolve(target);fs.mkdirSync(root,{recursive:true,mode:0o700});const zip=new AdmZip(plan.path);for(const entry of zip.getEntries()){const normalized=entry.entryName.replace(/\\/g,"/"),dest=path.resolve(root,normalized);if(dest!==root&&!dest.startsWith(root+path.sep))throw Error(`Unsafe archive path: ${normalized}`);if(entry.isDirectory){fs.mkdirSync(dest,{recursive:true,mode:0o700});continue}fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});fs.writeFileSync(dest,entry.getData(),{mode:0o600,flag:"wx"})}return {plan,root,srcRoot:path.join(root,"classroom-hub")}}
+async function extractRestore(name,target){const plan=backupRestorePlan(name),root=path.resolve(target);await operationalArchive.extract(plan.path,root,{maxArchiveBytes:RESTORE_MAX_ARCHIVE_BYTES,maxExpandedBytes:RESTORE_MAX_EXPANDED_BYTES});return {plan,root,srcRoot:path.join(root,"classroom-hub")}}
 async function recoverInterruptedLegacyRestore(){
   if(!fs.existsSync(LEGACY_RESTORE_JOURNAL))return false;
   const journal=JSON.parse(fs.readFileSync(LEGACY_RESTORE_JOURNAL,"utf8"));

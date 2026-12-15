@@ -26,6 +26,58 @@ policy, including its automatic-update setting. Omitting the token retains it.
 
 ## Operational backup staging capacity
 
+Operational ZIP inspection and restore extraction use the bounded Python ZIP64
+worker in `maintenance-agent/operational-archive.py`. Only the manifest and
+central-directory metadata enter Node memory; file contents copy in 1 MiB chunks.
+Archive and expanded-size limits remain enforced before extraction. Operational
+database entries use the operational expanded-size ceiling, not the separate
+256–512 MiB encrypted Full Recovery envelope ceiling. Encrypted `.rgbak` limits
+and authentication are unchanged.
+
+Operational archives exclude replaceable MeTube output under
+`services/metube/downloads`, including MP4 and WebM videos. MeTube settings and
+other service data remain included. Original downloaded files stay in place;
+configuration/data rollback does not synchronize service directories. The
+existing Hub `data/media` exclusion also remains.
+
+### Bootstrap an installed buffered inspector
+
+An installed maintenance image may be unable to inspect its own large safety
+archive, or may incorrectly apply the encrypted envelope's entry ceiling to an
+ordinary SQLite snapshot. A reviewed repair must establish a usable backup before
+replacing any component; reducing archive size alone does not prove rollback.
+
+For an explicitly authorized deployment of this repair:
+
+1. Require all main checks and the exact published image pair. Verify that the
+   replacement maintenance version equals the running Hub version, and retain
+   the previous immutable maintenance image as a service-only fallback.
+2. Under the appliance mutation lock, require no active update/export/restore or
+   pending recovery journals. Record a root-private bootstrap manifest. Quiesce
+   the old maintenance process without stopping the Hub or managed add-ons.
+3. Start the verified replacement image as a temporary backup-only process on a
+   distinct loopback port, with the existing Compose mounts, credentials and
+   security restrictions. Use `NODE_OPTIONS=''` and `node /app/server.js` so
+   Android artifact preloads cannot change persisted content before backup.
+   Validate its authenticated readiness; never expose the listener to the LAN.
+4. Create an ordinary operational backup through that process. Inspect it,
+   verify its checksum, stream-extract into private staging and require SQLite
+   `quick_check`. Record the backup identity and preserve the archive. Confirm
+   downloads remain untouched and MeTube configuration remains in the archive.
+5. Stop the temporary process. Recreate only canonical maintenance using a
+   private Compose image override pointing to the verified immutable image;
+   do not edit the checkout or `.env`. Require health and unchanged signing/ADB
+   trust identities. On failure before application mutation, restore the previous
+   maintenance image and resume the original service.
+6. Release the bootstrap lock and run the unchanged guarded main updater. It
+   must create a fresh mandatory backup and capture the old-Hub/fixed-maintenance
+   rollback pair before changing source or Hub runtime. Verify deployed revisions,
+   health, another ordinary backup and the updated controller assets.
+
+The old buffered maintenance image is not a valid data-restore fallback for an
+oversized database. Do not use it for database rollback, skip backup validation,
+copy code into a live container, or bypass the native updater's journal/lock.
+
 The operational ZIP writer hard-links only its own completed, regular, single-link
 0600 SQLite snapshot into its private staging tree. This reuses its existing
 allocation inside the bounded maintenance work area; it never links the live

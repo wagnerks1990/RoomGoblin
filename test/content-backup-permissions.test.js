@@ -217,3 +217,36 @@ test('operational snapshot staging rejects symlinks and shared inode inputs',lin
   fs.unlinkSync(alias);fs.linkSync(item.snapshot,alias);assert.throws(()=>item.ctx.stageOperationalSnapshot(item.snapshot,target),/regular, private/);
   assert.equal(fs.existsSync(target),false);
 });
+
+test('operational ZIP omits replaceable MeTube downloads but retains every service configuration',linux,async t=>{
+  const root=fixture(t),item=operationalContext(root),services=path.join(root,'services');
+  const downloads=path.join(services,'metube','downloads');fs.mkdirSync(downloads,{recursive:true});
+  fs.writeFileSync(path.join(downloads,'replaceable.webm'),'replaceable video');
+  // Validation must skip excluded content as well as the ZIP command.
+  fs.symlinkSync(item.snapshot,path.join(downloads,'excluded-symlink'));
+  fs.writeFileSync(path.join(services,'metube','settings.json'),'metube configuration');
+  fs.mkdirSync(path.join(services,'another-service'),{recursive:true});
+  fs.writeFileSync(path.join(services,'another-service','keep.webm'),'unrelated service data');
+  await item.ctx.writeOperationalZipStreaming(item.dest,item.snapshot,{version:4,scope:'operational'});
+  const zip=new(require('adm-zip'))(item.dest);assert(zip.test());
+  assert.equal(zip.readAsText('services/metube/settings.json'),'metube configuration');
+  assert.equal(zip.readAsText('services/another-service/keep.webm'),'unrelated service data');
+  assert.equal(zip.getEntries().some(entry=>entry.entryName.startsWith('services/metube/downloads')),false);
+  assert.equal(fs.readFileSync(path.join(downloads,'replaceable.webm'),'utf8'),'replaceable video');
+  verifyOperationalSnapshot(item);
+});
+
+test('named operational safety backup uses streaming writer without broadening service scope',async t=>{
+  const root=fixture(t),hub=path.join(root,'classroom-hub'),work=path.join(root,'work'),backups=path.join(root,'backups');
+  for(const dir of [path.join(hub,'data'),work,backups])fs.mkdirSync(dir,{recursive:true});
+  fs.writeFileSync(path.join(hub,'data','classroom-control-hub.db'),'live');
+  let recorded;
+  const ctx={fs,path,crypto:require('node:crypto'),HUB_ROOT:hub,UPLOAD_DIR:work,BACKUP_DIR:backups,
+    applicationVersion:()=> 'fixture',sha256File:()=> 'digest',run:async(_cmd,args)=>{const snapshot=args[1].match(/\.backup '([^']+)'/)[1];fs.writeFileSync(snapshot,'consistent snapshot')},
+    writeOperationalZipStreaming:async(dest,snapshot,manifest,options)=>{recorded={snapshot,manifest,options,bytes:fs.readFileSync(snapshot,'utf8')};fs.writeFileSync(dest,'streamed zip')}
+  };
+  vm.createContext(ctx);vm.runInContext(section(maintenance,'async function createOperationalBackupNamed(','function backupRestorePlan('),ctx);
+  const result=await ctx.createOperationalBackupNamed('pre-test');
+  assert.equal(recorded.bytes,'consistent snapshot');assert.equal(recorded.options.includeServices,false);assert.equal(recorded.manifest.capabilities.services,false);
+  assert.equal(result.sha256,'digest');assert.equal(fs.existsSync(recorded.snapshot),false);
+});

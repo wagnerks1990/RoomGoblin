@@ -88,4 +88,16 @@ Any change to these behaviors must update this document, `docs/CI-WORKFLOWS.md`,
 
 ### Large operational archives
 
+Operational inspection and extraction also stream through the bounded Python
+ZIP64 worker. Do not reopen these ZIPs with AdmZip or buffer an entire entry.
+Validate canonical paths, case and directory collisions, file types, encryption,
+entry count and expanded size before extracting into an empty private directory.
+Extraction uses exclusive, no-follow file descriptors and verifies CRC/size.
+Keep the encrypted Full Recovery envelope's independent buffered limits intact.
+
+Replaceable MeTube output (`services/metube/downloads`, including MP4/WebM) is
+excluded from operational archives while settings remain included. This does
+not delete downloads or change Full Recovery policy. Named pre-action backups
+use the same streaming writer and retain their historical Hub-only scope.
+
 Operational backups intentionally exclude `classroom-hub/data/media`; uploaded media is replaceable content and is not part of the mandatory update rollback set. Other operational state is written with the system Info-ZIP streaming writer and ZIP64 support rather than buffering all entries through AdmZip. The streaming path preserves the backup filters, rejects symlinks/special files before archive creation, adds the SQLite `.backup` snapshot under the canonical database name, writes the recovery manifest, and keeps the final archive mode at `0600`.

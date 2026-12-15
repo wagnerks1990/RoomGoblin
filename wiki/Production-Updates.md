@@ -14,6 +14,24 @@ without changing running services. Never retag another revision to satisfy it.
 
 ## Web System Updates
 
+Operational ZIP inspection and restore extraction use a bounded Python ZIP64
+worker. Node buffers only manifest and directory metadata; file contents stream
+in 1 MiB chunks. Operational database entries use the configured operational
+expanded-size ceiling independently of encrypted Full Recovery limits.
+Operational archives exclude replaceable `services/metube/downloads` output
+(including MP4/WebM), retain MeTube settings and leave original files in place.
+
+An installed buffered inspector may require a reviewed bootstrap repair. Under
+the appliance lock, use the exact verified new maintenance image temporarily on
+a separate loopback port with Android preloads disabled. Create, inspect,
+checksum and extract an ordinary safety backup, including SQLite integrity
+verification, before replacing canonical maintenance through a private image
+override. Preserve the same release version and previous immutable image.
+Then run the unchanged guarded updater with its own fresh mandatory backup and
+captured rollback pair. Never use the old buffered implementation to restore an
+oversized database. See the full
+[bootstrap procedure](https://github.com/wagnerks1990/RoomGoblin/blob/main/docs/PRODUCTION-UPDATES.md#bootstrap-an-installed-buffered-inspector).
+
 The administrator **System updates** page follows the trusted `main` branch, not semantic-version release tags. **Check GitHub** compares the installed Git commit with the latest merged commit on `wagnerks1990/RoomGoblin:main`. The GUI enables **Install Main Update** only when the installed checkout is a fast-forward ancestor of that exact main commit and has no unsupported tracked source edits. The two legacy tracked device-configuration files retain the native migration exception.
 
 The browser never performs a Git pull itself and never treats a merge alone as deployable. Installation hands the exact 40-character main commit to the native `published` transaction. That transaction re-fetches trusted `origin/main`, re-verifies ancestry, waits for the exact `sha-<commit>` Hub and maintenance image pair, verifies image revision labels, creates the operational recovery backup after preflight, applies the selective component plan, and health-checks or rolls back. If CI images for the newest merge are still building, the install attempt fails closed before source/runtime mutation and can be retried after publication completes.

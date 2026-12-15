@@ -71,7 +71,7 @@ RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && \
     apt-get install -y --no-install-recommends \
       bash ca-certificates curl zip unzip procps iproute2 dnsutils \
-      iputils-ping jq coreutils util-linux sqlite3 adb openssl openjdk-17-jre-headless && \
+      iputils-ping jq coreutils util-linux sqlite3 python3 adb openssl openjdk-17-jre-headless && \
     rm -rf /var/lib/apt/lists/* && \
     if [ "${TARGETARCH:-amd64}" = "amd64" ]; then \
       curl -fsSLo /tmp/platform-tools.zip "https://dl.google.com/android/repository/platform-tools_r${ANDROID_PLATFORM_TOOLS}-linux.zip" && \
@@ -94,6 +94,9 @@ COPY maintenance-agent/server.js ./
 COPY maintenance-agent/extensions.js ./
 COPY maintenance-agent/network.js ./
 COPY maintenance-agent/backup-policy.js ./
+COPY maintenance-agent/operational-archive.js ./
+COPY maintenance-agent/operational-archive.py ./
+RUN python3 -c 'import zipfile, hashlib, json'
 COPY maintenance-agent/recovery-envelope.js ./
 COPY maintenance-agent/android-tv-lib.js ./
 COPY maintenance-agent/android-tv-configuration-owner.js ./
