@@ -159,6 +159,8 @@ const UPLOAD_MIN_FREE_GB = environmentInteger("UPLOAD_MIN_FREE_GB",1,0,100);
 const DEVICE_OFFLINE_SECONDS = environmentInteger("DEVICE_OFFLINE_SECONDS",45,5,3600);
 
 const APP_DIR = path.resolve(__dirname, "..");
+const {displayRendererSnapshot,displayRendererNeedsRefresh}=require("./display-renderer-revision");
+const displayRenderer=displayRendererSnapshot(APP_DIR);
 const PUBLIC_DIR = path.join(APP_DIR, "public");
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(APP_DIR, "data"));
 const MEDIA_DIR = path.join(DATA_DIR, "media");
@@ -5580,6 +5582,12 @@ const learningScheduleTimer=setInterval(()=>{if(shutdownRequested||fullExportFre
 // Campaign history persists, while physical presentation follows a currently
 // authorized class session and expires on the receiver if heartbeats stop.
 const learningArcadeTimer=setInterval(()=>{if(!learningArcadeAvailable())return;learningRuntime.platform.arcade.tick().catch(error=>diagnosticError(error,{component:'learning',operation:'arcade-board'}));},5000);learningArcadeTimer.unref();
+function sendDisplayRenderer(_req,res){
+  res.setHeader("Cache-Control","no-store, no-cache, must-revalidate, proxy-revalidate");
+  res.setHeader("Pragma","no-cache");res.setHeader("Expires","0");
+  res.type("html").send(displayRenderer.html);
+}
+app.get(["/display","/display/","/display/index.html"],sendDisplayRenderer);
 app.use(express.static(path.join(APP_DIR, "public")));
 
 const BRAND_THEME_DEFAULTS={mode:"dark",primary:"#2aa866",accent:"#1b7a49",background:"#040705",surface:"#121923",text:"#eef4f8"};
@@ -5611,7 +5619,7 @@ app.get("/display/:id", (req, res) => {
   if (!devices[id]) {
     return res.status(404).type("text/plain").send("Unknown display");
   }
-  res.sendFile(path.join(APP_DIR, "public", "display", "index.html"));
+  sendDisplayRenderer(req,res);
 });
 
 app.get("/", (_req, res) => {
@@ -9042,6 +9050,7 @@ wss.on("connection", (ws, req) => {
             type: "hello.ack",
             role: "display",
             version: APPLICATION_VERSION,
+            rendererRevision:displayRenderer.revision,
             deviceId,
             room: deviceConfig.room || ROOM_NAME,
             config: devices[deviceId],
@@ -9067,11 +9076,12 @@ wss.on("connection", (ws, req) => {
           // Hub upgrade automatically refresh legacy/stale kiosk browsers without requiring
           // a manual visit to every TV.
           const clientVersion=String(msg.clientVersion||msg.meta?.build||"");
-          if(clientVersion!==APPLICATION_VERSION) {
-            audit({kind:"display.renderer.refresh-required",deviceId,clientVersion:clientVersion||null,serverVersion:APPLICATION_VERSION});
+          const clientRendererRevision=String(msg.rendererRevision||msg.meta?.rendererRevision||"");
+          if(displayRendererNeedsRefresh(clientVersion,clientRendererRevision,APPLICATION_VERSION,displayRenderer.revision)) {
+            audit({kind:"display.renderer.refresh-required",deviceId,clientVersion:clientVersion||null,serverVersion:APPLICATION_VERSION,clientRendererRevision:clientRendererRevision||null,rendererRevision:displayRenderer.revision});
             setTimeout(()=>{
               if(!shutdownRequested&&!fullExportFreeze.requested&&ws.readyState===WebSocket.OPEN){
-                wsSend(ws,{type:"command",command:{type:"display.reload",target:deviceId,payload:{reason:"renderer-version-mismatch",serverVersion:APPLICATION_VERSION}}});
+                wsSend(ws,{type:"command",command:{type:"display.reload",target:deviceId,payload:{reason:"renderer-version-mismatch",serverVersion:APPLICATION_VERSION,rendererRevision:displayRenderer.revision}}});
               }
             },700);
           }

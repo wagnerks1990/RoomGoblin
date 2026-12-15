@@ -55,6 +55,13 @@ disable the automation's schedule or other actions.
 The separate automation-level timer overlay retains its own Enabled setting.
 Turn that setting off too when the automation should show no timer.
 
+Database migration 12 stores each action's Enabled flag in the normalized action
+table. Save, readback and application restart retain that flag. Legacy actions
+default enabled; explicit saved canonical/primary flags are preserved when
+available. Earlier disabled follow-up flags that were never written cannot be
+reconstructed safely: review those actions after upgrading rather than guessing
+which should run. No schedule, targets, payload or execution policy is reset.
+
 ## Sequence-pass execution
 
 The runner proceeds Action 1 → Action 2 → Action 3 → … . It starts another pass only when at least two actions remain eligible, or when an explicit finite **Loop X times** action still has passes remaining. If only one **Loop continually** action remains, sequence processing stops and leaves that action's current state in place.

@@ -105,3 +105,10 @@ body.rg-workspace .planningBlock .planningBlockFields{grid-template-columns:1fr 
 body.rg-workspace .planningBlock>summary{flex-wrap:wrap}
 body.rg-workspace .planningMonth button{font-size:12px;padding:3px!important}
 }
+
+/* Uploaded filenames need their own full-width list, independently of target grids. */
+body.rg-workspace .videoCollectionPicker{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;max-width:100%;box-sizing:border-box;overflow-x:hidden}
+body.rg-workspace .videoCollectionPicker label{display:flex;align-items:flex-start;min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:normal;white-space:normal}
+body.rg-workspace .videoCollectionPicker input[type=checkbox]{flex:0 0 auto;width:auto}
+body.rg-workspace .videoCollectionOrder{min-width:0;max-width:100%;overflow-wrap:anywhere}
+body.rg-workspace .videoCollectionOrder .toolbar{flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}

@@ -179,3 +179,13 @@ class MediaReconnectTests(unittest.TestCase):
         self.token(page,'fixture-renewed-4');self.error(page)
         self.assertGreater(page.evaluate('__video.__sources.length'),count)
         self.assertFalse(self.errors)
+
+    def test_many_token_only_failures_share_one_logical_source_fallback_budget(self):
+        page=self.video()
+        for n in range(1,4):
+            self.token(page,'fixture-many-'+str(n));self.error(page)
+        count=page.evaluate('__video.__sources.length')
+        for n in range(4,11):
+            self.token(page,'fixture-many-'+str(n));self.error(page)
+            self.assertEqual(page.evaluate('__video.__sources.length'),count)
+        self.assertFalse(self.errors)

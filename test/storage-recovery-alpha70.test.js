@@ -16,7 +16,7 @@ function withStore(fn){
 test("database storage is group-shared, database files exclude other users, and migration history is ordered",()=>withStore((store,dir)=>{
   assert.equal(fs.statSync(dir).mode&0o777,0o770);
   assert.equal(fs.statSync(store.dbFile).mode&0o777,0o660);
-  assert.deepEqual(store.validateSchemaMigrations(),{ok:true,version:11,count:11});
+  assert.deepEqual(store.validateSchemaMigrations(),{ok:true,version:12,count:12});
   store.db.prepare("UPDATE schema_migrations SET name='tampered' WHERE version=3").run();
   assert.throws(()=>store.validateSchemaMigrations(),/Invalid or incomplete/);
 }));
