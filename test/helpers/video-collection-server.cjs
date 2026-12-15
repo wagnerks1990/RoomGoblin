@@ -4,6 +4,7 @@ const fs=require('node:fs'),path=require('node:path');
 const root=process.argv[2],port=process.argv[3];
 process.env.DATA_DIR=root;process.env.DATABASE_FILE=path.join(root,'classroom-control-hub.db');
 process.env.MASTER_KEY_FILE=path.join(root,'master.key');process.env.PORT=port;
+process.env.BIND_ADDRESS='127.0.0.1';
 process.env.CONTROL_TOKEN='synthetic-collection-test';process.env.MQTT_URL='';
 process.env.MEDIA_PLANE_ENABLED='false';
 const {ClassroomHubStorage}=require('../../src/storage');
