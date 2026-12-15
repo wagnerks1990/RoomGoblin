@@ -45,6 +45,33 @@ When changing the display runtime, preserve this invariant: dynamic overlays may
 
 ## Action execution modes and persistent video sessions
 
+### Video collections
+
+In **Planning > Automation**, edit an **Image, video or document** action and
+enable **Video collection**. Select uploaded videos, then use **Move up** to set
+their playback order. A collection contains 1–100 videos and is saved with the
+action; it does not require a separate library record.
+
+- **Auto play** starts playback when the action reaches the display. When off,
+  start it using the live media playback controls.
+- **Loop video collection** returns to the first video after the last one.
+- **Play entire video before advancing** waits for each video's natural end.
+  When off, **Seconds per video** limits each clip using its playback position.
+  A shorter video advances at its natural end.
+
+Collection looping happens on the receiver and does not reissue preceding
+automation actions. The action's execution mode and dwell retain their normal
+meaning: a subsequent automation action can replace the collection when that
+action becomes due. Put a collection last to leave it playing, or configure
+the appropriate dwell before the next action. Full-video playback controls
+advancement within the collection, not the automation's schedule or class end.
+
+Every video uses the existing signed uploaded-media path. Announcement priority,
+Background Music priority and explicit Stop/Clear controls still apply. Reload
+the controller and displays after upgrading. No database reset is required;
+deploy through the normal backed-up updater and use its coordinated rollback
+if needed. Physical playback acceptance remains a separate live check.
+
 Automation follow-up actions now carry an execution policy. **Run once** executes the action one time, **Repeat N times** repeats only that action with an optional delay, and **Loop media continuously** is available for `display.media`. Media looping is receiver-native: RoomGoblin does not restart the automation, so preceding TV power, routing, lighting, or setup actions are not reissued.
 
 Uploaded video playback is a persistent media session identified by a stable `sessionId`. Reissuing the same session updates playback properties rather than replacing the `<video>` element. Operators can change volume, mute state, playback rate, play/pause state, and current position while the MP4 remains loaded.

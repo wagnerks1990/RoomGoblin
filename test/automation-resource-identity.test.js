@@ -151,3 +151,39 @@ test("individual HDMI and HDBT resources do not create a false same-transport co
   const h=harness(),hdmi=event("tv.power",["tv1"],{connection:"hdmi"}),hdbt=event("tv.power",["tv1"],{connection:"hdbt"},{id:"other"});
   assert.equal(h.ctx.automationConflictDiagnostics(hdmi,[hdbt],{horizonDays:1}).length,0);
 });
+
+
+test("disabled actions never dispatch or reserve resources",async()=>{
+  const h=harness();
+  const e=event("tv.power",["tv2"],{state:"on"});
+  e.actionSequence[0]={...e.actionSequence[0],enabled:false,executionMode:"loop",delaySeconds:3600,repeatDelaySeconds:3600};
+  e.actionSequence.push({id:"live",action:"display.clear",targets:["tv1"],useEventTargets:false});
+  assert.deepEqual(h.keys(e),["display-content:tv1"]);
+  const result=await h.run(e);
+  assert.equal(result.totalStepExecutions,1);
+  assert.deepEqual(h.commands,[]);
+  assert.equal(h.display.length,1);
+});
+
+
+test("all disabled actions complete without dispatch or waits",async()=>{
+  const h=harness(),e=event("tv.power",["tv2"],{state:"on"});
+  e.actionSequence[0]={...e.actionSequence[0],enabled:false,executionMode:"loop",delaySeconds:3600};
+  assert.deepEqual(h.keys(e),[]);
+  const result=await h.run(e);
+  assert.equal(result.ok,true);
+  assert.equal(result.totalStepExecutions,0);
+  assert.equal(result.passes,0);
+  assert.deepEqual(h.commands,[]);
+  assert.deepEqual(h.display,[]);
+});
+
+test("disabled primary retains target inheritance for the enabled secondary",async()=>{
+  const h=harness(),e=event("display.clear",["tv2"]);
+  e.actionSequence[0].enabled=false;
+  e.actionSequence.push({id:"second",action:"display.clear",targets:["tv1"],useEventTargets:true});
+  assert.deepEqual(h.keys(e),["display-content:tv2"]);
+  await h.run(e);
+  assert.equal(h.display.length,1);
+  assert.deepEqual(h.display[0].target,["tv2"]);
+});

@@ -92,3 +92,16 @@ test("automation editor exposes only Save & Enable and Cancel / New commit contr
   assert.doesNotMatch(html,/Simulate Draft/);
   assert.doesNotMatch(html,/Run Draft on Real Devices/);
 });
+const vm=require('node:vm');
+test("canonical editor save and reopen preserves disabled actions and ordered collection options",()=>{
+  const source=read("public/controller/automation-v2.js").replace('  waitForController();','  globalThis.editorTest={sequenceFromEvent,compileLegacy};');
+  const context={window:{},document:{},setTimeout,console};vm.createContext(context);vm.runInContext(source,context);
+  const action={id:"video-step",enabled:false,action:"display.media",targets:["tv1"],payload:{videos:["second.mp4","first.mp4"],storedName:"second.mp4",autoplay:false,collectionLoop:true,playEntireVideo:true},executionMode:"once"};
+  const opened=context.editorTest.sequenceFromEvent({actionSequence:[action]});
+  const saved={...context.editorTest.compileLegacy(opened),actionSequence:opened};
+  const reopened=context.editorTest.sequenceFromEvent(JSON.parse(JSON.stringify(saved)));
+  assert.equal(reopened[0].enabled,false);assert.equal(saved.primaryEnabled,false);
+  assert.deepEqual(JSON.parse(JSON.stringify(reopened[0].payload.videos)),["second.mp4","first.mp4"]);
+  for(const key of ['autoplay','collectionLoop','playEntireVideo'])assert.equal(reopened[0].payload[key],action.payload[key]);
+  assert.equal(context.editorTest.sequenceFromEvent({actionSequence:[{...action,enabled:undefined}]})[0].enabled,true);
+});

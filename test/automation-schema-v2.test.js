@@ -91,3 +91,17 @@ test("media payload loop follows execution mode",()=>{
   ]);
   assert.equal(automationActionSequence(event)[0].payload.loop,false);
 });
+
+
+test("disabled actions retain configuration but never participate in passes",()=>{
+  const saved=normalizeAutomationEvent({id:"disabled",actionSequence:[{id:"off",enabled:false,action:"display.media",targets:["tv2"],payload:{storedName:"keep.mp4"},executionMode:"loop",delaySeconds:3600}]});
+  const [step]=saved.actionSequence;
+  assert.equal(step.enabled,false);
+  assert.equal(step.payload.storedName,"keep.mp4");
+  assert.equal(step.delaySeconds,3600);
+  assert.equal(actionEligibleOnPass(step,1),false);
+  assert.equal(sequenceHasContinuousActions([step]),false);
+  assert.equal(sequenceNeedsAnotherPass([step],2),false);
+  assert.equal(automationActionSequence({action:"display.clear"})[0].enabled,true);
+  assert.deepEqual(normalizeAutomationEvent(saved),saved);
+});

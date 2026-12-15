@@ -123,3 +123,21 @@ test('a clock change that leaves no due actions does not consume the scheduled o
  assert.equal(result.results[0].reason,'no-actions-due');assert.deepEqual(h.commands,[]);
  assert.equal(e.lastExec,undefined);assert.equal(e.lastExecByClass,undefined);assert.equal(e.lastRun,undefined);
 });
+
+
+test('disabled display actions cannot win or reserve recovery targets',async()=>{
+ const e=event('disabled','10:00',[text('off',{enabled:false,targets:['future'],executionMode:'loop',delaySeconds:3600,repeatDelaySeconds:3600}),text('live',{useEventTargets:false})]),h=harness([e],1);
+ assert.deepEqual(plain(h.ctx.automationResourceKeys(e)),['display-content:screen']);
+ assert.deepEqual([...h.ctx.automationDeferredDisplayTargets(e)],['screen']);
+ await h.ctx.runDisplayAutomationResync(e,['screen','future']);
+ assert.deepEqual(h.actions,['live']);
+});
+
+
+test('display recovery retains disabled primary target inheritance',async()=>{
+ const e=event('inherit','10:00',[text('off',{enabled:false,targets:['future']}),text('live',{useEventTargets:true})]),h=harness([e],1);
+ await h.ctx.runDisplayAutomationResync(e,['future']);
+ assert.deepEqual(h.actions,['live']);
+ const sent=h.commands.find(row=>row.type==='display.text');
+ assert.deepEqual(sent.target,['future']);
+});
