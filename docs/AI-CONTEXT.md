@@ -85,6 +85,13 @@ offline presence or delete active saved games. See CHESS-ENGINE-REVIEW.md.
 
 # AI Project Context
 
+Automation action Enabled state is persisted in the normalized SQLite action
+table by migration 12. Preserve flags across save/read/reopen and retain default
+enabled behavior for legacy records. Recover explicit saved flags only; never
+guess previously unwritten follow-up state. Collection looping remains separate
+from action sequence execution, and disabled/irrelevant editor controls retain
+their saved values. See AUTOMATION-FRAMEWORK.md and AUTOMATION-DISPLAY-MEDIA.md.
+
 Chess presentation supports adjustable local cameras and exact confirmed atomic
 computer-pair animation. Never replay reconnect gaps or let visual queues delay
 server authority. Multiplayer premoves are one ephemeral intent, scoped to the

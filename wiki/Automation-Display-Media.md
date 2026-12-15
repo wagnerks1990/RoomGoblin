@@ -33,6 +33,11 @@ saved. Disabled actions contribute no commands, waits, output ownership or
 recovery state. Use **Enable action** to restore participation. The separate
 automation-level timer overlay retains its own Enabled setting.
 
+Database migration 12 persists each action's Enabled flag through normalized
+SQLite storage and restart. Legacy actions default enabled; explicit saved
+primary/canonical flags are preserved. Previously unwritten follow-up flags
+cannot be reconstructed and should be reviewed after upgrading.
+
 ### Video collections
 
 Edit an **Image, video or document** action and enable **Video collection**.
@@ -43,6 +48,10 @@ starts playback automatically; otherwise use the live playback controls.
 **Seconds per video** limits each clip; shorter videos advance at their end.
 
 The receiver advances and loops without rerunning earlier automation actions.
+
+Run once starts the collection once; Loop video collection repeats the videos.
+Inactive repeat-count, per-video duration and inherited manual-target controls
+are disabled while retaining their saved values. Long filenames wrap for review.
 Full-video playback governs collection advancement; later automation actions
 still follow their normal dwell. Put the collection last to leave it playing.
 Signed media access, announcement priority and Background Music behavior remain.

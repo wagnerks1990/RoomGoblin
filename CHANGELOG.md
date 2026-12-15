@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Persist individual action enable/disable flags through normalized SQLite
+  storage and restart, with a default-enabled compatibility migration.
+- Improve video collection filename wrapping and clarify inactive playback and
+  repeat controls without changing saved playback choices.
+
 - Stream operational ZIP inspection and restore extraction, including ZIP64
   entries over 2 GiB, without applying encrypted Full Recovery entry limits.
   Exclude replaceable MeTube downloads while retaining settings and original

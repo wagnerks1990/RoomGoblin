@@ -165,6 +165,7 @@ class ClassroomHubStorage{
     this.ensureDefaultAccessProfiles();
     this.applyGranularCapabilityMigration();
     this.applyAutomationActionExecutionMigration();
+    this.applyAutomationActionEnabledMigration();
     this.db.exec("UPDATE users SET profile_id=CASE role WHEN 'admin' THEN 'administrator' WHEN 'operator' THEN 'teacher' ELSE 'read-only' END WHERE profile_id IS NULL OR profile_id=''");
     this.masterKey=this.loadMasterKey();
     this.migrateNormalizedObjects();
@@ -181,7 +182,7 @@ class ClassroomHubStorage{
       "initial sqlite storage","normalized classroom configuration tables","web-managed configuration and access profile tables",
       "controller ui defaults and access profiles","audit telemetry separation","local authentication users and setup state",
       "display enrollment and revocable credentials","capability profiles assigned to users","lab agent enrollment and revocable credentials",
-      "granular authorization and configurable school schedule","automation action sequence execution metadata"
+      "granular authorization and configurable school schedule","automation action sequence execution metadata","automation action enabled state"
     ];
     const rows=this.db.prepare("SELECT version,name FROM schema_migrations ORDER BY version").all();
     for(let i=0;i<expected.length;i++){const row=rows[i];if(!row||row.version!==i+1||row.name!==expected[i])throw Error(`Invalid or incomplete schema migration history at version ${i+1}`)}
@@ -283,6 +284,30 @@ class ClassroomHubStorage{
     }catch(error){this.db.exec("ROLLBACK");throw error}
   }
 
+  applyAutomationActionEnabledMigration(){
+    if(this.db.prepare("SELECT 1 FROM schema_migrations WHERE version=12").get())return;
+    this.tx(()=>{
+      const columns=new Set(this.db.prepare("PRAGMA table_info(automation_actions)").all().map(row=>row.name));
+      if(!columns.has("enabled")){
+        this.db.exec("ALTER TABLE automation_actions ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1))");
+        const update=this.db.prepare("UPDATE automation_actions SET enabled=? WHERE id=?");
+        // Older normalized writes retained the primary compatibility mirror,
+        // while imported canonical/legacy JSON can retain individual choices.
+        // Missing evidence means enabled; never guess at an operator's intent.
+        for(const row of this.db.prepare("SELECT id,data_json FROM automations").all()){
+          const event=parseJson(row.data_json,{});
+          for(const action of this.db.prepare("SELECT id,position FROM automation_actions WHERE automation_id=? ORDER BY position").all(row.id)){
+            const step=Array.isArray(event.actionSequence)?event.actionSequence[action.position]:null;
+            const legacy=action.position===0?event.primaryEnabled:event.actions?.[action.position-1]?.enabled;
+            const enabled=typeof step?.enabled==="boolean"?step.enabled:(typeof legacy==="boolean"?legacy:true);
+            update.run(bool(enabled),action.id);
+          }
+        }
+      }
+      this.db.prepare("INSERT INTO schema_migrations(version,name,applied_at) VALUES(12,'automation action enabled state',?)").run(iso());
+    });
+  }
+
   tx(fn){
     const depth=this.transactionDepth||0,savepoint=`roomgoblin_tx_${depth}`;
     this.db.exec(depth?`SAVEPOINT ${savepoint}`:"BEGIN IMMEDIATE");
@@ -367,11 +392,11 @@ class ClassroomHubStorage{
         const rows=this.db.prepare("SELECT * FROM automation_actions WHERE automation_id=? ORDER BY position").all(r.id);
         for(const a of rows){
           const targets=this.db.prepare("SELECT target_id FROM automation_targets WHERE action_id=? ORDER BY position,target_id").all(a.id).map(x=>x.target_id);
-          sequence.push({id:a.id,action:a.action,targets,useEventTargets:a.position>0&&!!a.use_event_targets,payload:parseJson(a.payload_json,{}),delaySeconds:Number(a.delay_seconds||0),executionMode:["once","repeat","loop"].includes(String(a.execution_mode||""))?String(a.execution_mode):"once",repeatCount:Math.max(1,Math.min(100,Number(a.repeat_count)||1)),repeatDelaySeconds:Math.max(0,Math.min(3600,Number(a.repeat_delay_seconds)||0)),continueOnError:!!a.continue_on_error});
+          sequence.push({id:a.id,enabled:a.enabled!==0,action:a.action,targets,useEventTargets:a.position>0&&!!a.use_event_targets,payload:parseJson(a.payload_json,{}),delaySeconds:Number(a.delay_seconds||0),executionMode:["once","repeat","loop"].includes(String(a.execution_mode||""))?String(a.execution_mode):"once",repeatCount:Math.max(1,Math.min(100,Number(a.repeat_count)||1)),repeatDelaySeconds:Math.max(0,Math.min(3600,Number(a.repeat_delay_seconds)||0)),continueOnError:!!a.continue_on_error});
         }
         if(sequence.length){
           const first=sequence[0];
-          event.action=first.action;event.targets=[...first.targets];event.payload={...(first.payload||{})};
+          event.primaryEnabled=first.enabled;event.action=first.action;event.targets=[...first.targets];event.payload={...(first.payload||{})};
           event.actionSequence=sequence;event.actions=sequence.slice(1);event.automationSchemaVersion=3;
         }
         events.push(event);
@@ -406,18 +431,18 @@ class ClassroomHubStorage{
     if(namespace==="scheduler-calendar"){const payload={noSchoolDates:value?.noSchoolDates||value?.excludedDates||[],excludedDates:value?.noSchoolDates||value?.excludedDates||[],halfDayDates:value?.halfDayDates||[],oneHourDelayDates:value?.oneHourDelayDates||[],twoHourDelayDates:value?.twoHourDelayDates||[],remoteDates:value?.remoteDates||[],anchorDate:value?.anchorDate||'2026-08-19',anchorCycleDay:'A',anchorDayColor:'Green'};this.db.prepare(`INSERT INTO scheduler_calendar(id,skip_federal_holidays,excluded_dates_json,updated_at) VALUES(1,0,?,?) ON CONFLICT(id) DO UPDATE SET skip_federal_holidays=0,excluded_dates_json=excluded.excluded_dates_json,updated_at=excluded.updated_at`).run(JSON.stringify(payload),String(value?.updatedAt||now));return value}
     if(namespace==="automations")return this.tx(()=>{
       this.db.exec("DELETE FROM automation_targets;DELETE FROM automation_actions;DELETE FROM automations;");
-      const insertAction=this.db.prepare("INSERT INTO automation_actions(id,automation_id,position,action,target_domain,use_event_targets,delay_seconds,continue_on_error,payload_json,execution_mode,repeat_count,repeat_delay_seconds) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+      const insertAction=this.db.prepare("INSERT INTO automation_actions(id,automation_id,position,action,target_domain,use_event_targets,delay_seconds,continue_on_error,payload_json,execution_mode,repeat_count,repeat_delay_seconds,enabled) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)");
       const insertTarget=this.db.prepare("INSERT INTO automation_targets(action_id,target_id,position) VALUES(?,?,?)");
       for(const e of value?.events||[]){
-        const id=String(e.id),sequence=Array.isArray(e.actionSequence)&&e.actionSequence.length?e.actionSequence:[{id:`${id}:action:1`,action:e.action,targets:e.targets||[],useEventTargets:false,payload:e.payload||{},delaySeconds:e.primaryDelaySeconds||0,executionMode:e.primaryExecutionMode||(e.action==="display.media"&&e.payload?.loop?"loop":"once"),repeatCount:e.primaryRepeatCount||1,repeatDelaySeconds:e.primaryRepeatDelaySeconds||0,continueOnError:e.continueOnError!==false},...(e.actions||[])];
+        const id=String(e.id),sequence=Array.isArray(e.actionSequence)&&e.actionSequence.length?e.actionSequence:[{id:`${id}:action:1`,enabled:e.primaryEnabled!==false,action:e.action,targets:e.targets||[],useEventTargets:false,payload:e.payload||{},delaySeconds:e.primaryDelaySeconds||0,executionMode:e.primaryExecutionMode||(e.action==="display.media"&&e.payload?.loop?"loop":"once"),repeatCount:e.primaryRepeatCount||1,repeatDelaySeconds:e.primaryRepeatDelaySeconds||0,continueOnError:e.continueOnError!==false},...(e.actions||[])];
         const first=sequence[0]||{};
-        const base={...e,action:first.action||e.action,targets:Array.isArray(first.targets)?first.targets:(e.targets||[]),payload:first.payload||e.payload||{},automationSchemaVersion:3};
+        const base={...e,primaryEnabled:first.enabled===undefined?e.primaryEnabled!==false:first.enabled!==false,action:first.action||e.action,targets:Array.isArray(first.targets)?first.targets:(e.targets||[]),payload:first.payload||e.payload||{},automationSchemaVersion:3};
         delete base.actions;delete base.actionSequence;delete base.primaryActionId;delete base.primaryDelaySeconds;delete base.primaryExecutionMode;delete base.primaryRepeatCount;delete base.primaryRepeatDelaySeconds;
         this.db.prepare("INSERT INTO automations(id,name,enabled,action,schedule_mode,data_json,updated_at) VALUES(?,?,?,?,?,?,?)").run(id,String(e.name||id),bool(e.enabled!==false),base.action||null,e.scheduleMode||null,JSON.stringify(base),now);
         sequence.forEach((a,idx)=>{
           const aid=`${id}:action:${idx+1}`,payload=a?.payload&&typeof a.payload==="object"?a.payload:{};
           const mode=["once","repeat","loop"].includes(String(a?.executionMode||"").toLowerCase())?String(a.executionMode).toLowerCase():(a?.action==="display.media"&&payload.loop===true?"loop":"once");
-          insertAction.run(aid,id,idx,String(a?.action||""),targetDomain(a?.action),bool(idx>0&&a?.useEventTargets!==false),Number(a?.delaySeconds||0),bool(a?.continueOnError!==false),JSON.stringify(payload),mode,Math.max(1,Math.min(100,Math.round(Number(a?.repeatCount)||1))),Math.max(0,Math.min(3600,Number(a?.repeatDelaySeconds)||0)));
+          insertAction.run(aid,id,idx,String(a?.action||""),targetDomain(a?.action),bool(idx>0&&a?.useEventTargets!==false),Number(a?.delaySeconds||0),bool(a?.continueOnError!==false),JSON.stringify(payload),mode,Math.max(1,Math.min(100,Math.round(Number(a?.repeatCount)||1))),Math.max(0,Math.min(3600,Number(a?.repeatDelaySeconds)||0)),bool(idx===0&&a?.enabled===undefined?e.primaryEnabled!==false:a?.enabled!==false));
           (Array.isArray(a?.targets)?a.targets:[]).forEach((target,targetIndex)=>insertTarget.run(aid,String(target),targetIndex));
         });
       }

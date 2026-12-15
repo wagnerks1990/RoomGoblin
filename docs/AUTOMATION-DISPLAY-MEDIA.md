@@ -59,6 +59,14 @@ action; it does not require a separate library record.
   When off, **Seconds per video** limits each clip using its playback position.
   A shorter video advances at its natural end.
 
+**Run once** launches a collection once; **Loop video collection** repeats its
+videos on the receiver independently. Repeat count is inactive for Run once,
+and seconds per video is inactive while Play entire video is enabled. These
+controls retain their saved values for later use. Long filenames wrap in the
+collection picker and ordered list. With **Use automation targets** enabled,
+manual action targets are inactive; the automation or linked-class defaults
+provide the effective targets.
+
 Collection looping happens on the receiver and does not reissue preceding
 automation actions. The action's execution mode and dwell retain their normal
 meaning: a subsequent automation action can replace the collection when that
