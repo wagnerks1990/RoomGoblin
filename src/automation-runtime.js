@@ -159,6 +159,7 @@ function firstPassDueActions(sequence,elapsedSeconds){
   const due=[];let elapsed=0;
   if(!Number.isFinite(elapsedSeconds)||elapsedSeconds<0)return due;
   for(const step of sequence){
+    if(step.enabled===false)continue;
     elapsed+=Math.max(0,Number(step.delaySeconds||0));
     if(elapsed>elapsedSeconds)break;
     due.push(step);

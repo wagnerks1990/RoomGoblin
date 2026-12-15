@@ -32,6 +32,7 @@ selection so it cannot revive a superseded predecessor.
 The canonical persisted model is `actionSequence[]`. There is no runtime distinction between a primary action and later actions. Every action has the same fields:
 
 - `id`
+- `enabled` (defaults to `true` for existing actions)
 - `action`
 - `targets`
 - `useEventTargets`
@@ -43,6 +44,16 @@ The canonical persisted model is `actionSequence[]`. There is no runtime distinc
 - `continueOnError`
 
 Legacy `action`, `targets`, `payload`, and `actions[]` fields remain compatibility mirrors for old saved data and database projections. The runtime must execute `actionSequence[]`, not those mirrors.
+
+Each action has an **Enabled** control. Disable an action to keep its settings,
+position and targets while omitting it from execution. Disabled actions do not
+consume pre-action waits or dwell time, participate in repeat passes, reserve
+outputs, or supply state during startup recovery. Re-enable the action and save
+the reviewed automation to use the same settings again. An automation with all
+actions disabled performs no action commands. Disabling one action does not
+disable the automation's schedule or other actions.
+The separate automation-level timer overlay retains its own Enabled setting.
+Turn that setting off too when the automation should show no timer.
 
 ## Sequence-pass execution
 

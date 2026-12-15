@@ -158,3 +158,21 @@ test("independent delayed owners both remain recoverable",async()=>{
   const h=harness({now:at(1)}),events=[loop("first","10:00",{delay:120}),loop("second","10:00",{delay:90,targets:["tv2"]})];
   assert.equal((await h.recover(events)).started,2);assert.equal(h.started.length,2);
 });
+
+
+test("disabled recovery steps reserve no resources and contribute no delay or dwell",async()=>{
+  const h=harness({now:at(10)});
+  await h.reconcile([sequence([
+    {...power(["tv2"],{state:"on"}),enabled:false,delaySeconds:3600,repeatDelaySeconds:3600},
+    {...power(["tv1"],{state:"on"}),repeatDelaySeconds:5},
+    {...power(["tv2"]),enabled:false,delaySeconds:3600,repeatDelaySeconds:3600},
+    {...power(["tv1"]),delaySeconds:5}
+  ])]);
+  assert.deepEqual(h.commands,[tv("off")]);
+});
+
+test("display recovery timeline ignores disabled action waits",()=>{
+  const off={enabled:false,delaySeconds:3600,repeatDelaySeconds:3600};
+  const live={action:"display.clear",delaySeconds:5};
+  assert.deepEqual(runtime.firstPassDueActions([off,live],5),[live]);
+});

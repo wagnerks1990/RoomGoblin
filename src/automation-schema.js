@@ -31,6 +31,7 @@ function normalizeAutomationAction(input={},index=0,{primaryTargets=[]}={}){
   if(action==="display.media")payload.loop=executionMode==="loop";
   return {
     id:actionId(input.id,index),
+    enabled:input.enabled!==false,
     action,
     targets:cleanTargets(input.targets),
     useEventTargets,
@@ -51,6 +52,7 @@ function legacyPrimaryAction(event={}){
   const payload=event.payload||{};
   return normalizeAutomationAction({
     id:event.primaryActionId||"action-1",
+    enabled:event.primaryEnabled!==false,
     action:event.action||"display.clear",
     targets:cleanTargets(event.targets),
     useEventTargets:false,
@@ -74,6 +76,7 @@ function automationActionSequence(event={}){
     .map(stripInternalAction);
 }
 function actionPassLimit(action={}){
+  if(action.enabled===false)return 0;
   const mode=normalizeExecutionMode(action.action,action.executionMode,action.payload||{});
   if(mode==="loop")return Infinity;
   if(mode==="repeat")return Math.max(1,Math.min(100,Math.round(Number(action.repeatCount)||2)));
@@ -101,7 +104,7 @@ function sequenceHasEligibleActions(sequence=[],pass=1){
   return sequence.some(action=>actionEligibleOnPass(action,pass));
 }
 function sequenceHasContinuousActions(sequence=[]){
-  return sequence.some(action=>normalizeExecutionMode(action.action,action.executionMode,action.payload||{})==="loop");
+  return sequence.some(action=>action.enabled!==false&&normalizeExecutionMode(action.action,action.executionMode,action.payload||{})==="loop");
 }
 function mirrorLegacyPrimary(event,sequence){
   const first=sequence[0]||normalizeAutomationAction({},0);
@@ -115,6 +118,7 @@ function mirrorLegacyPrimary(event,sequence){
     // Legacy fields remain mirrors only. The runtime must execute actionSequence.
     actions:sequence.slice(1).map(x=>({...x})),
     primaryActionId:first.id,
+    primaryEnabled:first.enabled,
     primaryDelaySeconds:first.delaySeconds,
     primaryExecutionMode:first.executionMode,
     primaryRepeatCount:first.repeatCount,

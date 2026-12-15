@@ -1037,6 +1037,7 @@ function automationDeferredDisplayTargets(event){
   const first=steps[0]||{};
   for(let i=0;i<steps.length;i++){
     const step=steps[i]||{},action=step.action,domain=automationTargetDomain(action);
+    if(step.enabled===false)continue;
     if(!["display-content","display-overlay"].includes(domain))continue;
     const explicit=Array.isArray(step.targets)&&step.targets.length?step.targets:[];
     let targets=[];
@@ -1072,7 +1073,11 @@ function automationOccurrenceIsCurrentlyApplicable(event,now=new Date()){
 function automationDueActionSequence(event,now=schedulerClock.now()){
   const sequence=automationActionSequence(event);
   const elapsed=now.getHours()*3600+now.getMinutes()*60+now.getSeconds()+now.getMilliseconds()/1000-automationOccurrenceScheduledMinutes(event)*60;
-  const steps=firstPassDueActions(sequence,elapsed);
+  const first=sequence[0]||{};
+  // Recovery may omit a disabled primary; retain its saved target inheritance
+  // rather than letting the first remaining step silently become the owner.
+  const steps=firstPassDueActions(sequence,elapsed).map(step=>step!==first&&step.useEventTargets!==false&&automationTargetDomain(step.action)===automationTargetDomain(first.action)
+    ? {...step,targets:first.targets?.length?first.targets:(event.targets||[]),useEventTargets:false}:step);
   return {steps,timerDue:elapsed>=0&&(steps.length>0||sequence.length===0)};
 }
 function currentAutomationDisplayWinners(now=schedulerClock.now(),{forRecoveryOwnership=false}={}){
@@ -1122,6 +1127,7 @@ async function runDisplayAutomationResync(event,winningTargets){
   const durationDeadline=event.timerOverlay?.source==="duration"?(priorTimer?new Date(Number(priorTimer.endAt)):new Date(new Date(`${localDateKey(now)}T${event.time}:00`).getTime()+Number(event.timerOverlay.durationSeconds||0)*1000)):null;
   for(let i=0;i<steps.length;i++){
     const step=steps[i]||{},action=step.action,domain=automationTargetDomain(action);
+    if(step.enabled===false)continue;
     if(!["display-content","display-overlay"].includes(domain))continue;
     const explicit=Array.isArray(step.targets)&&step.targets.length?step.targets:[];
     let rawTargets=[];
@@ -1508,7 +1514,7 @@ function normalizeAutomation(input={},existing={}){
     ? input.actionSequence
     : keepExistingCanonical
       ? existing.actionSequence
-      : [{id:input.primaryActionId||existing.primaryActionId||`${id.slice(0,60)}-action-1`,action:primaryAction,targets:primaryTargets,useEventTargets:false,payload:primaryPayload,delaySeconds:input.primaryDelaySeconds??existing.primaryDelaySeconds??0,executionMode:input.primaryExecutionMode??existing.primaryExecutionMode,repeatCount:input.primaryRepeatCount??existing.primaryRepeatCount,repeatDelaySeconds:input.primaryRepeatDelaySeconds??existing.primaryRepeatDelaySeconds,continueOnError:input.continueOnError??existing.continueOnError},...(Array.isArray(input.actions)?input.actions:(Array.isArray(existing.actions)?existing.actions:[]))];
+      : [{id:input.primaryActionId||existing.primaryActionId||`${id.slice(0,60)}-action-1`,action:primaryAction,enabled:input.primaryEnabled??existing.primaryEnabled??true,targets:primaryTargets,useEventTargets:false,payload:primaryPayload,delaySeconds:input.primaryDelaySeconds??existing.primaryDelaySeconds??0,executionMode:input.primaryExecutionMode??existing.primaryExecutionMode,repeatCount:input.primaryRepeatCount??existing.primaryRepeatCount,repeatDelaySeconds:input.primaryRepeatDelaySeconds??existing.primaryRepeatDelaySeconds,continueOnError:input.continueOnError??existing.continueOnError},...(Array.isArray(input.actions)?input.actions:(Array.isArray(existing.actions)?existing.actions:[]))];
 
   const usedIds=new Set();
   const actionSequence=rawSequence.map((item,index)=>{
@@ -1724,8 +1730,14 @@ async function runSingleAutomationAction(event,{manual=false,skipOverlay=false,s
     outputs.results.push(await dispatchAction(executeCommand,{type:"display.web",target:ts,payload:{url,localDirect:p.localDirect!==false,...audio}},commandSource));
   }else if(action==="display.media"){
     const ts=requireAutomationTargets(event.targets,"Display media");
-    if(p.clearBefore!==false)outputs.results.push(await dispatchAction(executeCommand,{type:"display.clear",target:ts,payload:{}},commandSource));
-    const name=resolveAutomationMediaName(p);
+    const collection=Array.isArray(p.videos)?p.videos:null;
+    if(collection&&(!collection.length||collection.length>100))throw new Error("Choose between 1 and 100 videos");
+    const videos=collection?collection.map(storedName=>{
+      const name=resolveAutomationMediaName({storedName}),rec=mediaLibrary.files[name]||{};
+      if((rec.type||classifyMedia(name,rec.mime||""))!=="video")throw new Error("Video collections accept videos only");
+      return automationMediaUrl(name);
+    }):null;
+    const name=resolveAutomationMediaName(videos?{storedName:collection[0]}:p);
     const full=path.join(MEDIA_DIR,name);
     const rec=mediaLibrary.files[name]||{},type=rec.type||classifyMedia(name,rec.mime||"");
     const mediaSession={
@@ -1736,12 +1748,13 @@ async function runSingleAutomationAction(event,{manual=false,skipOverlay=false,s
       endAtSeconds:Number(p.endAtSeconds)>0?Number(p.endAtSeconds):null,
       playbackRate:Math.max(.25,Math.min(4,Number(p.playbackRate||1)))
     };
+    if(p.clearBefore!==false)outputs.results.push(await dispatchAction(executeCommand,{type:"display.clear",target:ts,payload:{}},commandSource));
     const sourceUrl=automationMediaUrl(name);
     outputs.media={storedName:name,originalName:rec.originalName||name,type,size:fs.statSync(full).size,url:sourceUrl};
     if(type==="image"){
       outputs.results.push(await dispatchAction(executeCommand,{type:"display.image",target:ts,payload:{url:sourceUrl,fit:p.fit||"contain",retry:true}},commandSource));
     }else if(type==="video"){
-      outputs.results.push(await dispatchAction(executeCommand,{type:"display.video",target:ts,payload:{url:sourceUrl,fit:p.fit||"contain",autoplay:true,muted:!!p.muted,loop:!!p.loop,...mediaSession}},commandSource));
+      outputs.results.push(await dispatchAction(executeCommand,{type:"display.video",target:ts,payload:{url:sourceUrl,fit:p.fit||"contain",autoplay:p.autoplay!==false,muted:!!p.muted,loop:!!p.loop,...mediaSession,...(videos?{videos,collectionLoop:p.collectionLoop===true,playEntireVideo:p.playEntireVideo!==false,videoSeconds:Math.max(1,Math.min(86400,Number(p.videoSeconds)||30)),loop:false,startAtSeconds:0,endAtSeconds:null}:{})}},commandSource));
     }else if(type==="pdf"){
       outputs.results.push(await dispatchAction(executeCommand,{type:"display.pdf",target:ts,payload:{url:documentViewerUrl(name,p),sourceUrl:mediaUrl(name)}},commandSource));
     }else if(type==="presentation"||type==="document"){
@@ -4295,6 +4308,13 @@ function validateCommandForDispatch(command){
       if(payload.leaderboard.kind==='mariokart')learningRuntime.kart.portal.publicBoard(payload.leaderboard.event);
       payload.leaderboard={...payload.leaderboard};
     }
+    if(command.type==="display.video"&&payload.videos!==undefined){
+      if(!Array.isArray(payload.videos)||!payload.videos.length||payload.videos.length>100)throw Error("Choose between 1 and 100 videos");
+      payload.videos=payload.videos.map(url=>{const safe=safeMediaUrl(url);if(!/^\/media\//.test(safe))throw Error("Video collections require uploaded media");return safe});
+      for(const key of ["autoplay","collectionLoop","playEntireVideo"])if(payload[key]!==undefined&&typeof payload[key]!=="boolean")throw Error(`${key} must be a boolean`);
+      if(payload.videoSeconds!==undefined&&(!Number.isFinite(Number(payload.videoSeconds))||Number(payload.videoSeconds)<1||Number(payload.videoSeconds)>86400))throw Error("videoSeconds must be from 1 to 86400");
+      payload.loop=false;
+    }
     if(command.type==="display.video"&&!payload.sessionId)payload.sessionId=command.id;
     for(const [name,min,max] of [["opacity",0,1],["volume",0,1],["playbackRate",0.25,4],["startAtSeconds",0,86400],["endAtSeconds",0,86400]])if(payload[name]!==undefined&&payload[name]!==null){const n=Number(payload[name]);if(!Number.isFinite(n)||n<min||n>max)throw new Error(`${name} must be a finite number from ${min} to ${max}`);payload[name]=n}
     if(Number(payload.endAtSeconds)>0&&Number(payload.endAtSeconds)<=Number(payload.startAtSeconds||0))throw new Error("endAtSeconds must be greater than startAtSeconds");
@@ -6175,12 +6195,14 @@ function currentAutomationNonDisplayWinners(now=schedulerClock.now(),{forRecover
       const end=Number(event._classEndAt),scheduledAt=new Date(`${dateKey}T${event.time}:00`).getTime();
       if(Number.isFinite(end)&&scheduledAt>=end)continue;
       const steps=automationActionSequence(event),first=steps[0]||{},eventDomain=automationTargetDomain(first.action);
-      let elapsed=0;
+      let elapsed=0,previousDwell=0;
       for(let index=0;index<steps.length;index++){
         const step=steps[index]||{};
+        if(step.enabled===false)continue;
         // First-pass recovery must respect all prior action dwells, including
         // other domains, and must not round a pre-action delay into the past.
-        elapsed+=Math.max(0,Number(steps[index-1]?.repeatDelaySeconds||0))+Math.max(0,Number(step.delaySeconds||0));
+        elapsed+=previousDwell+Math.max(0,Number(step.delaySeconds||0));
+        previousDwell=Math.max(0,Number(step.repeatDelaySeconds||0));
         const domain=automationTargetDomain(step.action);
         if(!["tv-power","lighting"].includes(domain))continue;
         // A started sequence reserves its whole intended resource set even
@@ -6363,6 +6385,7 @@ app.get("/api/v1/automation-control/evaluate",schedulerReadLimit,requireClassroo
 function automationResourceKeys(event){
   const steps=automationActionSequence(event),keys=[];
   for(const step of steps){
+    if(step.enabled===false)continue;
     const action=step.action,domain=automationTargetDomain(action);let targets=[];
     if(step!==steps[0]&&step.useEventTargets!==false&&domain===automationTargetDomain(steps[0]?.action))targets=steps[0]?.targets||event.targets||[];
     else targets=Array.isArray(step.targets)&&step.targets.length?step.targets:defaultAutomationActionTargets(action);

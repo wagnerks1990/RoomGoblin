@@ -5,6 +5,12 @@
 
 ## Unreleased
 
+- Add per-action enable/disable controls in Planning > Automation so saved
+  actions can be skipped without deleting or changing their settings. Disabled
+  actions do not reserve outputs or contribute waits during execution/recovery.
+- Add ordered uploaded-video collections to automation media actions, with
+  automatic start, collection looping and full-video or timed-clip advancement.
+
 - Add a shared Send to displays picker for chess and Mario Kart leaderboards,
   using receiver-local board URLs and normal protected command dispatch.
   Publish Mario Kart standings and real race spectators without viewer login at
