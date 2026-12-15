@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Stream operational ZIP inspection and restore extraction, including ZIP64
+  entries over 2 GiB, without applying encrypted Full Recovery entry limits.
+  Exclude replaceable MeTube downloads while retaining settings and original
+  files, and reuse the streaming writer for named safety backups.
+
 - Add per-action enable/disable controls in Planning > Automation so saved
   actions can be skipped without deleting or changing their settings. Disabled
   actions do not reserve outputs or contribute waits during execution/recovery.

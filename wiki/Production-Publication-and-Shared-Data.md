@@ -65,6 +65,14 @@ Never bypass the mandatory safety backup to force an update through.
 Preserve exact-SHA publication gating, the complete Hub+maintenance image pair, bounded Android dependency retries, Hub UID/GID `10001:10001`, the initial wrapper umask `0027`, private storage/startup umask `0077`, explicit content modes, maintenance read access without world access, and the mandatory pre-mutation operational backup. Main is the sole integration/update source; preserve legacy command names without restoring a separate branch-promotion requirement.
 ## Large operational archives and restore semantics
 
+Inspection and extraction also stream through the bounded Python ZIP64 worker,
+with path/type/collision/encryption/count/expanded-size checks before extraction.
+Do not reopen operational ZIPs or whole entries with AdmZip. The encrypted
+Full Recovery envelope keeps its separate buffered limits. Named pre-action
+backups reuse the streaming writer while retaining their Hub-only scope.
+Replaceable MeTube output under `services/metube/downloads` is excluded from
+operational archives; settings, other services and original downloads remain.
+
 Operational backups intentionally exclude `classroom-hub/data/media`; uploaded media is replaceable content and is not part of the mandatory pre-update rollback set. Eligible operational state is streamed with system Info-ZIP/ZIP64 instead of being buffered into a single Node/AdmZip allocation. The archive still carries the SQLite snapshot and recovery manifest and retains the existing path, symlink/special-file, and private-permission protections. Top-level database identities under `classroom-hub/data` are excluded from the filesystem traversal and ZIP command; only the SQLite-safe canonical snapshot is added back. This prevents stale legacy databases from blocking or contaminating an operational backup.
 
 A normal configuration-data restore preserves the appliance's current `data/media` directory because new operational archives do not contain media. Interrupted legacy restore recovery is different: older safety archives may contain media, so startup rollback must restore those archived media entries for backward compatibility.

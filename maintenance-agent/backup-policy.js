@@ -105,12 +105,13 @@ function recoveryRole(name){
   throw Error(`Portable recovery entry has no declared role: ${name}`);
 }
 
-function archiveInventory(entries){
+function archiveInventory(entries,digestForEntry=null){
   return entries.filter(entry=>!entry.isDirectory&&normalizedArchivePath(entry.entryName)!=="backup-manifest.json").map(entry=>{
-    const name=normalizedArchivePath(entry.entryName),data=entry.getData();
+    const name=normalizedArchivePath(entry.entryName),digest=typeof digestForEntry==="function"?digestForEntry(entry):null,data=digest===null?entry.getData():null;
+    if(digest!==null&&!/^[0-9a-f]{64}$/.test(String(digest)))throw Error("Portable recovery entry is missing its streamed SHA-256 digest");
     if(!fullRecoveryEntryAllowed(name,false))throw Error(`Unexpected portable recovery entry: ${name}`);
     const mode=FULL_RECOVERY_REQUIRED_MODES[name]||(name.startsWith("services/")?"0660":"0660");
-    return {path:name,role:recoveryRole(name),size:data.length,sha256:crypto.createHash("sha256").update(data).digest("hex"),mode};
+    return {path:name,role:recoveryRole(name),size:data?data.length:Number(entry.header.size),sha256:digest===null?crypto.createHash("sha256").update(data).digest("hex"):digest,mode};
   }).sort((a,b)=>a.path.localeCompare(b.path));
 }
 
@@ -143,7 +144,7 @@ function recoveryTopology(files){
   return [...paths.values()].sort((a,b)=>a.path.localeCompare(b.path));
 }
 
-function verifyArchiveInventory(entries,manifest){
+function verifyArchiveInventory(entries,manifest,digestForEntry=null){
   const manifestVersion=Number(manifest?.version);
   if(!manifest||manifest.scope!=="full"||![5,6].includes(manifestVersion))throw Error("Portable recovery archive requires a supported full manifest");
   if(manifestVersion===6&&Object.keys(manifest).sort().join(",")!=="applicationVersion,confidentiality,databaseSchemaVersion,files,integrityAlgorithm,managedServices,scope,topology,version")throw Error("Portable recovery archive manifest fields do not match the version 6 contract");
@@ -157,7 +158,7 @@ function verifyArchiveInventory(entries,manifest){
     seen.add(name);folded.add(lower);
     if(!fullRecoveryEntryAllowed(name,entry.isDirectory))throw Error(`Unexpected portable recovery entry: ${name}`);
   }
-  const actual=archiveInventory(entries),declared=[...manifest.files].sort((a,b)=>String(a?.path||"").localeCompare(String(b?.path||"")));
+  const actual=archiveInventory(entries,digestForEntry),declared=[...manifest.files].sort((a,b)=>String(a?.path||"").localeCompare(String(b?.path||"")));
   if(actual.length!==declared.length)throw Error("Portable recovery archive file set does not match its manifest");
   for(let i=0;i<actual.length;i++){
     const expected=declared[i]||{},observed=actual[i];
