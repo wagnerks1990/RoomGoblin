@@ -25,6 +25,31 @@ Alternating-day automations inherit the configured school-cycle anchor. Phase A/
 
 ## Action execution modes and persistent video sessions
 
+### Disable an action
+
+In **Planning > Automation**, choose **Disable action** on an action card, then
+preview and save the automation. Its settings, position and targets remain
+saved. Disabled actions contribute no commands, waits, output ownership or
+recovery state. Use **Enable action** to restore participation. The separate
+automation-level timer overlay retains its own Enabled setting.
+
+### Video collections
+
+Edit an **Image, video or document** action and enable **Video collection**.
+Select 1–100 uploaded videos and use **Move up** to set their order. **Auto play**
+starts playback automatically; otherwise use the live playback controls.
+**Loop video collection** returns to the first video after the last.
+**Play entire video before advancing** uses each video's natural end. When off,
+**Seconds per video** limits each clip; shorter videos advance at their end.
+
+The receiver advances and loops without rerunning earlier automation actions.
+Full-video playback governs collection advancement; later automation actions
+still follow their normal dwell. Put the collection last to leave it playing.
+Signed media access, announcement priority and Background Music behavior remain.
+Reload controllers and displays after the normal backed-up update. See
+[the automation media guide](https://github.com/wagnerks1990/RoomGoblin/blob/main/docs/AUTOMATION-DISPLAY-MEDIA.md)
+for deployment and physical acceptance limits.
+
 Automation follow-up actions now carry an execution policy. **Run once** executes the action one time, **Repeat N times** repeats only that action with an optional delay, and **Loop media continuously** is available for `display.media`. Media looping is receiver-native: RoomGoblin does not restart the automation, so preceding TV power, routing, lighting, or setup actions are not reissued.
 
 Uploaded video playback is a persistent media session identified by a stable `sessionId`. Reissuing the same session updates playback properties rather than replacing the `<video>` element. Operators can change volume, mute state, playback rate, play/pause state, and current position while the MP4 remains loaded.
