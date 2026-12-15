@@ -272,10 +272,11 @@ Do not collapse video delivery back onto port `3000` as a workaround for media i
 ## Collection media-plane fallback
 
 The receiver installs its media-plane source shim once, even when compatibility
-pages load the attribution script more than once. Each newly assigned video
-source may fall back once from the media listener to its original authorized
+pages load the attribution script more than once. Each logical video source
+may fall back once from the media listener to its original authorized
 control-plane URL. A collection reuses its video element, so the fallback budget
-must reset for each clip and loop; retrying a failed fallback must not reset its
+resets for a different clip or after confirmed playback. Token-only retries
+before playback share the existing budget; a failed fallback cannot reset its
 own budget. Signed authorization remains present on either route.
 
 Regression coverage in `test/browser/test_video_collection.py` decodes synthetic

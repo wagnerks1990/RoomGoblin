@@ -8,7 +8,8 @@
   if(!descriptor?.set||!descriptor?.get||!descriptor.configurable)return;
   window.__ROOMGOBLIN_MEDIA_PLANE_INSTALLED__=true;
   const originalSet=descriptor.set,originalGet=descriptor.get;
-  const fallback=new WeakMap();
+  const fallback=new WeakMap(),sourceKeys=new WeakMap(),confirmedPlayback=new WeakSet();
+  function sourceKey(value){try{const url=new URL(value,location.href);url.searchParams.delete("access_token");return url.href}catch{return value}}
   function route(value){
     try{
       const u=new URL(String(value||""),location.href);
@@ -24,13 +25,16 @@
     set(value){
       const original=String(value||""),routed=route(original);
       if(routed!==original){
-        // Collections reuse the same video element. A failed media-plane read
-        // may fall back once for each newly assigned source, not once forever.
-        // The retry below uses originalSet, so it cannot reset its own budget.
-        delete this.dataset.rgMediaPlaneFallbackUsed;
+        // New clips and confirmed playback renew the one-shot fallback budget.
+        // Token-only retries before playback share the same budget, preserving
+        // the renderer's bound on consecutive failed authorization renewals.
+        const key=sourceKey(original);
+        if(sourceKeys.get(this)!==key||confirmedPlayback.has(this))delete this.dataset.rgMediaPlaneFallbackUsed;
+        sourceKeys.set(this,key);confirmedPlayback.delete(this);
         fallback.set(this,original);
         if(!this.dataset.rgMediaPlaneFallbackBound){
           this.dataset.rgMediaPlaneFallbackBound="1";
+          this.addEventListener("playing",()=>confirmedPlayback.add(this));
           this.addEventListener("error",()=>{
             const prior=fallback.get(this);if(!prior||this.dataset.rgMediaPlaneFallbackUsed)return;
             this.dataset.rgMediaPlaneFallbackUsed="1";

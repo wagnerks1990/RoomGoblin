@@ -190,7 +190,9 @@ Any future change to this path should preserve or extend tests for:
 
 The receiver media-plane source shim is idempotent across repeated attribution
 script loads. Collections reuse the video element: reset the one-shot fallback
-budget per newly assigned source, including loop wraps. The fallback itself uses
+budget for a different logical clip or after confirmed playback, including loop
+wraps. Ignore only access_token when comparing source identity. Consecutive token
+renewals without playback share the same fallback budget. The fallback itself uses
 the original native setter and cannot renew its own budget. Keep the original
 signed URL and existing media authorization on both listeners. Do not weaken
 asset authentication to handle failed media-plane reads.
