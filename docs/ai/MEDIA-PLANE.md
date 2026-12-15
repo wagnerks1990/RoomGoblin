@@ -185,3 +185,16 @@ Any future change to this path should preserve or extend tests for:
 - do not silently swallow play/media failures;
 - do not force receiver audio state before autoplay succeeds;
 - do not restart the whole automation occurrence to loop one video.
+
+## Collection fallback invariants
+
+The receiver media-plane source shim is idempotent across repeated attribution
+script loads. Collections reuse the video element: reset the one-shot fallback
+budget per newly assigned source, including loop wraps. The fallback itself uses
+the original native setter and cannot renew its own budget. Keep the original
+signed URL and existing media authorization on both listeners. Do not weaken
+asset authentication to handle failed media-plane reads.
+
+Run `test/browser/test_video_collection.py` in Chromium and Firefox for actual
+synthetic-video decoding, three-clip advancement/looping, pause, unavailable-media
+listener fallback, and full-application dispatch/WebSocket/signed-media coverage.

@@ -268,3 +268,18 @@ This is the expected production architecture. A large `:3020` send queue during 
 ### Acceptance invariant
 
 Do not collapse video delivery back onto port `3000` as a workaround for media issues. Fix authorization, response policy, receiver routing, or playback behavior while preserving the control/media split.
+
+## Collection media-plane fallback
+
+The receiver installs its media-plane source shim once, even when compatibility
+pages load the attribution script more than once. Each newly assigned video
+source may fall back once from the media listener to its original authorized
+control-plane URL. A collection reuses its video element, so the fallback budget
+must reset for each clip and loop; retrying a failed fallback must not reset its
+own budget. Signed authorization remains present on either route.
+
+Regression coverage in `test/browser/test_video_collection.py` decodes synthetic
+WebM clips in Chromium and Firefox, including three-clip collection progression,
+looping, pause and an unavailable media listener. Its full-application fixture
+uses actual automation dispatch, receiver WebSockets and signed asset requests.
+These local tests do not establish physical-device playback acceptance.

@@ -5,6 +5,10 @@
 
 ## Unreleased
 
+- Fix receiver media-plane fallback across collection videos and prevent duplicate
+  installation of the routing shim. Refresh stale receiver code after source
+  updates even when the release version is unchanged.
+
 - Persist individual action enable/disable flags through normalized SQLite
   storage and restart, with a default-enabled compatibility migration.
 - Improve video collection filename wrapping and clarify inactive playback and

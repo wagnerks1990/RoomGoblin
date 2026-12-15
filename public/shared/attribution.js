@@ -2,9 +2,11 @@
 
 (function installReceiverMediaPlane(){
   if(!/^\/display\//.test(location.pathname)||location.protocol!=="http:")return;
+  if(window.__ROOMGOBLIN_MEDIA_PLANE_INSTALLED__)return;
   const MEDIA_PORT=String(window.ROOMGOBLIN_MEDIA_PORT||3020);
   const descriptor=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,"src");
   if(!descriptor?.set||!descriptor?.get||!descriptor.configurable)return;
+  window.__ROOMGOBLIN_MEDIA_PLANE_INSTALLED__=true;
   const originalSet=descriptor.set,originalGet=descriptor.get;
   const fallback=new WeakMap();
   function route(value){
@@ -22,6 +24,10 @@
     set(value){
       const original=String(value||""),routed=route(original);
       if(routed!==original){
+        // Collections reuse the same video element. A failed media-plane read
+        // may fall back once for each newly assigned source, not once forever.
+        // The retry below uses originalSet, so it cannot reset its own budget.
+        delete this.dataset.rgMediaPlaneFallbackUsed;
         fallback.set(this,original);
         if(!this.dataset.rgMediaPlaneFallbackBound){
           this.dataset.rgMediaPlaneFallbackBound="1";

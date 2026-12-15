@@ -76,7 +76,9 @@ advancement within the collection, not the automation's schedule or class end.
 
 Every video uses the existing signed uploaded-media path. Announcement priority,
 Background Music priority and explicit Stop/Clear controls still apply. Reload
-the controller and displays after upgrading. No database reset is required;
+the controller after upgrading. Receivers compare the playback source revision
+when reconnecting and refresh stale code even within the same release version.
+No database reset is required;
 deploy through the normal backed-up updater and use its coordinated rollback
 if needed. Physical playback acceptance remains a separate live check.
 
