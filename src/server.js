@@ -52,6 +52,7 @@ const {stopMediaPlane}=require("./media-plane-process");
 const planningWeather=require("./planning-weather").createWeatherCache();
 const automationSchema=require("./automation-schema");
 const {AUTOMATION_SCHEMA_VERSION,automationActionSequence,actionEligibleOnPass,sequenceHasEligibleActions,sequenceNeedsAnotherPass,sequenceHasContinuousActions}=automationSchema;
+const automationOverlays=require("./automation-overlays");
 const normalizeSequenceAction=automationSchema["normalize"+"AutomationAction"];
 const normalizeSequenceEvent=automationSchema["normalize"+"AutomationEvent"];
 
@@ -1541,6 +1542,8 @@ function normalizeAutomation(input={},existing={}){
     return normalized;
   });
   if(!actionSequence.length)throw new Error("Automation requires at least one action");
+  const displayOverlays=automationOverlays.normalize(input.displayOverlays??existing.displayOverlays??[]);
+  if(displayOverlays.some(row=>row.enabled)&&!actionSequence.some(step=>step.enabled!==false&&["display.text","display.url","display.media","display.clear"].includes(step.action)))throw Error("Add an enabled display action to show overlays");
 
   const base={
     id,
@@ -1570,6 +1573,7 @@ function normalizeAutomation(input={},existing={}){
     actionSequence,
     automationSchemaVersion:AUTOMATION_SCHEMA_VERSION,
     timerOverlay:normalizeTimerOverlay(input.timerOverlay,existing.timerOverlay||null),
+    displayOverlays,
     priority:Math.max(-100,Math.min(100,Number.isFinite(Number(input.priority??existing.priority))?Number(input.priority??existing.priority):0)),
     revision:Math.max(1,Number(existing.revision||input.revision||1)),
     lastRun:existing.lastRun||null,
@@ -1647,7 +1651,7 @@ function expandAutomationPayload(value,event,date=schedulerClock.now()){
 function automationScene(value,event,now=schedulerClock.now()){
   const scene=planningStudio.scene.normalize(value),cycle=schoolCycleForDate(now),weather=planningWeather.read(planningStudioConfig.weather);
   const cls=event._class||activeAutomationClassAt(event,now)||classScheduleById(event.classId)||activeClassAt(now);
-  scene.data={className:cls?.name||"",cycleDay:cycle.cycleDay||"",dayGroup:cycle.dayColor||"",timezone:SCHEDULER_TIMEZONE,
+  scene.data={className:cls?.name||"",periodName:event._planningBlockId?String(event._class?.name||""):String(cls?.period||event.period||""),cycleDay:cycle.cycleDay||"",dayGroup:cycle.dayColor||"",timezone:SCHEDULER_TIMEZONE,
     startAt:Number(event._classStartAt)||(cls?classStartDate(cls,now).getTime():0),endAt:Number(event._sceneEndAt)||Number(event._classEndAt)||(cls?classEndDate(cls,now).getTime():0),weather:weather?.text||"",weatherWidgets:weather?.widgets||{},weatherSource:weather?.source||"",weatherUpdatedAt:weather?.updatedAt||0};
   return scene;
 }
@@ -1785,6 +1789,12 @@ async function runSingleAutomationAction(event,{manual=false,skipOverlay=false,s
     const now=schedulerClock.now(),key=localDateKey(now),cycle=schoolCycleForDate(now);
     const rules=planningStudio.matchingOverlays(planningStudioConfig,event,{dateKey:key,weekday:now.getDay(),time:`${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`,cycleDay:cycle.cycleDay});
     const layers=rules.map(rule=>{const until=rule.endTime?new Date(`${key}T${rule.endTime}:00`).getTime():new Date(`${key}T23:59:59`).getTime();return {id:rule.id,scene:automationScene(expandAutomationPayload(rule.scene,event,now),event,now),expiresAt:Math.min(until,Number(event._classEndAt)||until)}});
+    if(event.displayOverlays?.length){
+      const anchor=Number(event._overlayAnchorAt)||new Date(`${event._scheduledDateKey||key}T${event.time||"00:00"}:00`).getTime();
+      const expiresAt=Number(event._classEndAt)||new Date(`${key}T23:59:59`).getTime();
+      layers.push(...automationOverlays.project(event.displayOverlays,{anchorAt:anchor,expiresAt,now:now.getTime(),dateKey:key,makeScene:value=>automationScene(expandAutomationPayload(value,event,now),{...event,_sceneEndAt:0},now)}));
+      if(layers.reduce((total,row)=>total+row.scene.layers.length,0)>80)throw Error("Combined overlays exceed 80 scene layers");
+    }
     const ts=requireAutomationTargets(event.targets,"Shared display layers").filter(id=>!announcementLockedDisplayTargets([id]).length);
     if(ts.length&&(layers.length||ts.some(id=>persistentState.displays[id]?.layers?.length)))outputs.results.push(await dispatchAction(executeCommand,{type:"display.layers",target:ts,payload:{layers}},commandSource));
   }
@@ -1986,6 +1996,7 @@ function automationRunFailures(result={}){
 
 async function runClassroomAutomation(event,{manual=false,bypassAnnouncementPriority=false,maxPasses=null}={}){
   event={...event,timerOverlay:normalizeTimerOverlay(event.timerOverlay,event.timerOverlay||null)};
+  if(event.displayOverlays?.length)event._overlayAnchorAt=Number(event._overlayAnchorAt)||(manual?Date.now():new Date(`${event._scheduledDateKey||localDateKey(schedulerClock.now())}T${event.time||"00:00"}:00`).getTime());
   const steps=automationActionSequence(event);
   const continuous=sequenceHasContinuousActions(steps);
   const boundedMaxPasses=Number.isInteger(maxPasses)&&maxPasses>0?Math.min(1000,maxPasses):null;
@@ -4300,8 +4311,9 @@ function validateCommandForDispatch(command){
   if(command.type==="display.text"&&command.payload?.scene)command.payload={...command.payload,scene:planningStudio.scene.normalize(command.payload.scene)};
   if(command.type==="display.layers"){
     const rows=command.payload?.layers;
-    if(!Array.isArray(rows)||rows.length>12)throw Error("Invalid shared layer collection");
-    command.payload={layers:rows.map(row=>{const expiresAt=Number(row.expiresAt);if(!Number.isFinite(expiresAt)||expiresAt<=0)throw Error("Shared layers require an expiration");return {id:cleanId(row.id),expiresAt,scene:planningStudio.scene.normalize({...row.scene,transparent:true})}})};
+    if(!Array.isArray(rows)||rows.length>28)throw Error("Invalid shared layer collection");
+    if(rows.reduce((total,row)=>total+planningStudio.scene.normalize({...row.scene,transparent:true}).layers.length,0)>80)throw Error("Combined overlays exceed 80 scene layers");
+    command.payload={layers:rows.map(row=>{const expiresAt=Number(row.expiresAt);if(!Number.isFinite(expiresAt)||expiresAt<=0)throw Error("Shared layers require an expiration");const visibility=row.visibility===undefined?undefined:{anchorAt:Number(row.visibility.anchorAt),...automationOverlays.visibility(row.visibility)};if(visibility&&(!Number.isFinite(visibility.anchorAt)||visibility.anchorAt<=0))throw Error("Overlay timing requires a valid anchor");return {id:cleanId(row.id),expiresAt,scene:planningStudio.scene.normalize({...row.scene,transparent:true}),...(visibility?{visibility}:{})}})};
   }
   if(URL_BEARING_DISPLAY_COMMANDS.has(command.type)){
     const payload={...(command.payload||{}),url:safeMediaUrl(command.payload?.url)};

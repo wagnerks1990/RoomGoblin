@@ -191,7 +191,8 @@ class TimerEffectsEditorTests(unittest.TestCase):
         page.get_by_role('button',name='Automation',exact=True).click()
         page.locator('.studioCard').filter(has_text='Example timer').get_by_role('button',name='Edit',exact=True).click()
         draft=page.get_by_role('dialog',name='Edit Example timer',exact=True)
-        draft.get_by_role('button',name='Timer & advanced',exact=True).click()
+        draft.get_by_role('button',name='Overlays',exact=True).click()
+        draft.locator('.overlayMainTimer > summary').click()
         return page,errors,writes,draft
 
     def test_timer_effects_editor_preview_and_save_preserve_deadline(self):

@@ -5,6 +5,11 @@
 
 ## Unreleased
 
+- Simplify automation timer controls into an Overlays workspace with the existing
+  staged countdown retained, plus independent countdowns, elapsed timers, clocks,
+  weather, class/period labels and announcements. Add per-overlay appearance,
+  entry/exit effects and anchored visibility/repeat timing without restarting media.
+
 - Fix receiver media-plane fallback across collection videos and prevent duplicate
   installation of the routing shim. Refresh stale receiver code after source
   updates even when the release version is unchanged.

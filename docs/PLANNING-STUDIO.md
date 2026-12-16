@@ -38,7 +38,7 @@ the earlier save. Closing the dialog does not cancel a submitted save. Its later
 response cannot clear or close a newer class draft or reopen a closed editor.
 
 **Automations** uses cards and a dialog with When, Actions, Targets & layers, and
-Timer & advanced tabs. Preview validates without dispatch. Save follows the
+Overlays tabs. Preview validates without dispatch. Save follows the
 reviewed draft; edits invalidate the review. Run now remains an explicit live
 command. Pause/Enable does not delete the record. The specialist device editor
 retains compatibility with imported payload options and existing control IDs.
@@ -80,10 +80,14 @@ media loops, error policy, announcement priority and occurrence identity remain.
 
 ## Timers and display design
 
-**Timer & advanced > staged timer effects** adds configurable countdown stages,
+**Overlays > Main countdown & staged effects** retains configurable countdown stages,
 five/two-minute presets, six styles, optional cues, enlarged sizes, finish
 messages and a silent receiver preview with draggable positioning. Existing
-timers keep their classic appearance until enabled. See [Staged timer overlays](TIMER-EFFECTS.md).
+timers keep their classic appearance until enabled. Additional overlay cards
+provide independent timers, clock, weather, class/period labels and announcements,
+with local previews and per-card appearance and repeat timing. Technical priority
+settings are collapsed separately. See [Automation overlays](AUTOMATION-OVERLAYS.md)
+and [Staged timer overlays](TIMER-EFFECTS.md).
 
 Timer overlays support the resolved class/block end, a fixed duration, or an
 explicit same-day clock deadline. Use a block end or clock deadline for lunch;

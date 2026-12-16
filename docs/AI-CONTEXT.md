@@ -1,5 +1,12 @@
 For interactive in-game teaching, read [guided play](CHESS-GUIDED-PLAY.md). Keep prompts beside the board, explanations progressive, suggestions explicit and moves player-confirmed. Clear coaching cues on stale state or lost access; never coach live multiplayer.
 
+Automation overlay editing is documented in [Automation overlays](AUTOMATION-OVERLAYS.md).
+Preserve the legacy staged `timerOverlay` while optional `displayOverlays` use
+independent server-owned deadlines and absolute visibility phases. Hiding,
+repeating or editing overlays must not recreate media, reset countdowns, dispatch
+recurring commands or bypass announcement ownership. Reuse the shared scene
+model, fixed font choices, weather authorization and single display text fitter.
+
 Teacher Piece Magic, opt-in idle draws and computer continuation: read [game lifecycle](CHESS-GAME-LIFECYCLE.md). Piece changes retain competitive results by operator request; keep internal position history, fresh class authority and inherited-move credit protection.
 
 Chess reliability and classroom-scale follow-up: see [implementation and acceptance](CHESS-REVIEW-IMPROVEMENTS.md). Preserve old SCORM heartbeats, per-participant admission, explicit no-result archival, bounded engine queuing, fresh name/permission projections and presentation-only preferences.

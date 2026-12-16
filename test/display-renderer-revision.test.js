@@ -1,9 +1,19 @@
 "use strict";
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {displayRendererSnapshot,displayRendererNeedsRefresh}=require('../src/display-renderer-revision');
-function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'rg-renderer-revision-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));fs.mkdirSync(path.join(root,'public/display'),{recursive:true});fs.mkdirSync(path.join(root,'public/shared'),{recursive:true});fs.writeFileSync(path.join(root,'public/display/index.html'),'<script src="/shared/attribution.js"></script><script src="/shared/attribution.js"></script>const revision="__ROOMGOBLIN_RENDERER_REVISION__";');fs.writeFileSync(path.join(root,'public/shared/attribution.js'),'original');return root}
+function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'rg-renderer-revision-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));fs.mkdirSync(path.join(root,'public/display'),{recursive:true});fs.mkdirSync(path.join(root,'public/shared'),{recursive:true});fs.writeFileSync(path.join(root,'public/display/index.html'),'<script src="/shared/attribution.js"></script><script src="/shared/attribution.js"></script><script src="/shared/scene.js"></script><link rel="stylesheet" href="/shared/scene.css">const revision="__ROOMGOBLIN_RENDERER_REVISION__";');fs.writeFileSync(path.join(root,'public/shared/attribution.js'),'original');fs.writeFileSync(path.join(root,'public/shared/scene.js'),'scene');fs.writeFileSync(path.join(root,'public/shared/scene.css'),'styles');return root}
 test('renderer and attribution edits change same-version source revision',t=>{const root=fixture(t),initial=displayRendererSnapshot(root);assert.match(initial.revision,/^[0-9a-f]{64}$/);assert.equal(initial.html.split('/shared/attribution.js?v='+initial.revision).length-1,2);assert.ok(!initial.html.includes('__ROOMGOBLIN_RENDERER_REVISION__'));assert.equal(displayRendererSnapshot(root).revision,initial.revision);fs.appendFileSync(path.join(root,'public/display/index.html'),'collection support');const changed=displayRendererSnapshot(root);assert.notEqual(changed.revision,initial.revision);fs.appendFileSync(path.join(root,'public/shared/attribution.js'),'new attribution');assert.notEqual(displayRendererSnapshot(root).revision,changed.revision)});
 test('same-version legacy and stale renderers refresh, matching renderer stays loaded',()=>{assert.equal(displayRendererNeedsRefresh('alpha86','','alpha86','new'),true);assert.equal(displayRendererNeedsRefresh('alpha86','old','alpha86','new'),true);assert.equal(displayRendererNeedsRefresh('alpha85','new','alpha86','new'),true);assert.equal(displayRendererNeedsRefresh('alpha86','new','alpha86','new'),false)});
+
+test('overlay script and style edits invalidate receiver caches independently',t=>{
+ const root=fixture(t);let previous=displayRendererSnapshot(root);
+ for(const asset of ['scene.js','scene.css']){
+  fs.appendFileSync(path.join(root,'public/shared',asset),' changed');
+  const current=displayRendererSnapshot(root);assert.notEqual(current.revision,previous.revision);
+  for(const url of ['scene.js','scene.css'])assert.ok(current.html.includes('/shared/'+url+'?v='+current.revision));
+  previous=current;
+ }
+});
 test('refresh command retains shutdown and export-freeze guards and existing display route',()=>{const server=fs.readFileSync(path.resolve('src/server.js'),'utf8');assert.match(server,/if\(!shutdownRequested&&!fullExportFreeze\.requested&&ws\.readyState===WebSocket\.OPEN\)\{\s*wsSend\(ws,\{type:"command",command:\{type:"display.reload"/);assert.match(server,/app\.get\(\["\/display","\/display\/","\/display\/index.html"\],sendDisplayRenderer\)/);assert.match(server,/rendererRevision:displayRenderer\.revision/)});
 
 test('real HTTP and WebSocket handshakes refresh missing same-version revision and keep matching revision',async t=>{
