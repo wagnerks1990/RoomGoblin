@@ -1,5 +1,16 @@
 # Automation Display Media
 
+## Overlays and timers
+
+The automation editor's **Overlays** tab retains the main staged countdown and
+adds independent countdowns, elapsed timers, clocks, weather, class/period labels
+and announcements. Overlay cards separate Content, Appearance and Timing. For a
+message shown every five minutes, choose Show for 30 seconds and Repeat every
+300 seconds. Visibility changes do not restart the video or countdown.
+See [the overlay guide](../docs/AUTOMATION-OVERLAYS.md) for bounds, preview,
+compatibility and upgrade guidance. This documentation does not establish a
+production deployment or physical-display acceptance.
+
 Classroom display receivers use stable direct URLs (`/display/tv1`, `/display/tv2`, and so on) without credentials by default. Display enrollment is an optional administrator-enabled security mode, not part of the normal receiver workflow.
 
 Uploaded media is still protected. The backend issues each connected enabled display a short-lived signed asset token for `/media/*` and `/presentations/*`. A successful automation result does not by itself prove an image rendered; the receiver must also be able to fetch the protected asset.

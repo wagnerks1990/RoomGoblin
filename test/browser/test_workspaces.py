@@ -3927,7 +3927,8 @@ class WorkspaceBrowserTests(unittest.TestCase):
         editor = page.locator('dialog.studioDialog[open]').last
         editor.get_by_label('Automation name', exact=True).fill('Temporary announcement')
         editor.get_by_role('button', name='Today only', exact=True).click()
-        editor.get_by_role('button', name='Timer & advanced', exact=True).click()
+        editor.get_by_role('button', name='Overlays', exact=True).click()
+        editor.locator('.overlayMainTimer > summary').click()
         editor.get_by_label('Add timer overlay', exact=True).check()
         editor.get_by_label('Timer source', exact=True).select_option('end-time')
         editor.get_by_label('Countdown ends at', exact=True).fill('11:28')

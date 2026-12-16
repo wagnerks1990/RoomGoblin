@@ -13,7 +13,10 @@ Receiver example from the browser fixture (not a live classroom):
 
 ## Configure and preview
 
-Open **Planning > Automation > Edit > Timer & advanced**. Enable the timer,
+Open **Planning > Automation > Edit > Overlays > Main countdown & staged effects**.
+The Overlays tab replaces the former Timer & advanced tab; existing saved timer
+behavior remains compatible. See [multiple overlays](AUTOMATION-OVERLAYS.md) for
+additional independent timers and information cards. Enable the main timer,
 choose its existing class/block end, duration or clock deadline, then enable
 **staged timer effects**. The initial stage suggestions are five and two minutes.
 
@@ -52,7 +55,7 @@ Select a saved preset to delete it. Templates use the existing reviewed,
 revision-protected Planning studio preference. Applying a template makes a copy:
 editing/deleting the template never changes automations that used it earlier.
 The detailed compatibility editor preserves saved effects while editing legacy
-fields; use Timer & advanced to change effects.
+fields; use Overlays to change effects.
 
 ## Deadlines, replay and finish behavior
 

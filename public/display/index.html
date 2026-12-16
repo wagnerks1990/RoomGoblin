@@ -116,17 +116,17 @@ baseScene.id='sceneBase';sharedLayers.id='sceneShared';baseScene.style.cssText='
 let baseSceneSignature='',sharedLayerSignature='',sharedLayerExpiry=null,sharedLayerRows=[];
 let weatherRefreshBusy=false;
 async function refreshSceneWeather(){
- const hosts=[baseScene,...sharedLayers.children].filter(host=>RoomGoblinScene.hasWeather(host));
+ const hosts=[baseScene,...sharedLayers.children].filter(host=>!host.hidden&&RoomGoblinScene.hasWeather(host));
  if(!hosts.length||weatherRefreshBusy)return;weatherRefreshBusy=true;
  try{const url=new URL('/api/v1/weather/display',location.origin);if(displayAuth.assetAccessToken)url.searchParams.set('access_token',displayAuth.assetAccessToken);const response=await fetch(url,{credentials:'same-origin',signal:AbortSignal.timeout(4000)});if(response.ok){const data=await response.json();if(data.weather)for(const host of hosts)if(host.isConnected)RoomGoblinScene.updateWeather(host,data.weather)}}catch{}finally{weatherRefreshBusy=false}
 }
 setInterval(refreshSceneWeather,60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshSceneWeather()});
 const sceneOptions=()=>({previewSports:preview,resolveAsset:name=>authorizeAssetUrl('/media/'+encodeURIComponent(name)),loadSports:async(boardId,signal)=>{const url=new URL("/api/v1/sports/boards/"+encodeURIComponent(boardId)+"/display",location.origin);if(displayAuth.assetAccessToken)url.searchParams.set("access_token",displayAuth.assetAccessToken);const response=await fetch(url,{credentials:"same-origin",signal});if(!response.ok)throw Error("Sports data unavailable");return response.json()},reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,fitText:fitElement});
-function renderBaseScene(scene){const key=JSON.stringify(scene);if(key===baseSceneSignature)return;baseSceneSignature=key;if(!scene){baseScene.replaceChildren();baseScene.style.background='transparent';baseScene.classList.remove('rg-scene');return}try{RoomGoblinScene.render(baseScene,scene,sceneOptions())}catch{baseScene.replaceChildren();baseScene.style.background='transparent';baseScene.classList.remove('rg-scene')}}
+function renderBaseScene(scene){const key=JSON.stringify(scene);if(key===baseSceneSignature)return;baseSceneSignature=key;if(!scene){RoomGoblinScene.release(baseScene);baseScene.replaceChildren();baseScene.style.background='transparent';baseScene.classList.remove('rg-scene');return}try{RoomGoblinScene.render(baseScene,scene,sceneOptions())}catch{baseScene.replaceChildren();baseScene.style.background='transparent';baseScene.classList.remove('rg-scene')}}
 function renderSharedLayers(layers){
- clearTimeout(sharedLayerExpiry);const rows=layers.filter(l=>Number(l.expiresAt)>Date.now()).slice(0,12),key=JSON.stringify(rows);sharedLayerRows=rows;
- if(key!==sharedLayerSignature){sharedLayerSignature=key;sharedLayers.replaceChildren();for(const layer of rows){const node=document.createElement('div');sharedLayers.append(node);try{RoomGoblinScene.render(node,layer.scene,sceneOptions())}catch{node.remove()}}}
+ clearTimeout(sharedLayerExpiry);const rows=layers.filter(l=>Number(l.expiresAt)>Date.now()).slice(0,28),key=JSON.stringify(rows);sharedLayerRows=rows;
+ if(key!==sharedLayerSignature){sharedLayerSignature=key;for(const host of sharedLayers.children)RoomGoblinScene.release(host);sharedLayers.replaceChildren();for(const layer of rows){const node=document.createElement('div');sharedLayers.append(node);try{RoomGoblinScene.render(node,layer.scene,{...sceneOptions(),visibility:layer.visibility?{...layer.visibility,expiresAt:layer.expiresAt}:null})}catch{node.remove()}}}
  if(rows.length)sharedLayerExpiry=setTimeout(()=>renderSharedLayers(sharedLayerRows),Math.max(1,Math.min(2147483647,Math.min(...rows.map(l=>l.expiresAt))-Date.now()+10)));
 }
 function applyTextOptions(p={}){renderBaseScene(p.scene||null);textOptions={...p,size:bounded(p.size,64,1,2000),autoFit:p.autoFit!==false};text.style.color=p.color||'#fff';text.style.background=p.background||'transparent';textLayer.style.alignItems=p.position==='top'?'flex-start':p.position==='bottom'?'flex-end':'center';requestDisplayLayout();}
