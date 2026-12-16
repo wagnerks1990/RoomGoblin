@@ -299,6 +299,10 @@ class ExistingAutomationContentTests(unittest.TestCase):
         draft.get_by_role('button',name='Add overlay',exact=True).click()
         card=draft.locator('.overlayCard').first
         card.locator('summary').first.click()
+        card.get_by_text('Appearance',exact=True).click()
+        self.assertEqual(card.get_by_label('Alignment',exact=True).input_value(),'center')
+        self.assertEqual(card.get_by_label('Opacity',exact=True).input_value(),'1')
+        self.assertEqual(card.get_by_label('Panel background color',exact=True).input_value(),'#0f766e')
         card.get_by_label('Announcement text',exact=True).fill('Reminder: save your work')
         card.get_by_label('Show for seconds (0 = continuously)',exact=True).fill('30')
         card.get_by_label('Repeat every seconds (0 = do not repeat)',exact=True).fill('300')
